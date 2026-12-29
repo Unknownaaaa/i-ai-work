@@ -8,7 +8,7 @@
     LoadImageMask(蒙版, channel=red) ── SetLatentNoiseMask ── KSampler(denoise 0.7) ── VAEDecode
 
 为什么不用 FLUX3 Klein：实测那条链路对蒙版只吐灰块（denoise 1.0 蒙版内糊、0.9 时整图跑飞），
-它是 reference-latent 指令编辑模型，没有「填洞」这项能力。详见 docs/img2img/进度.md 末尾的探针一节。
+它是 reference-latent 指令编辑模型，没有「填洞」这项能力。
 
 两个必守的点：
 1. 蒙版走 RGB 图 + channel="red"（黑底白选区）。用 alpha 通道方向是反的，会变成「选区外全重绘」。

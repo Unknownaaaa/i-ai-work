@@ -13,7 +13,7 @@ import httpx
 
 
 class ComfyError(RuntimeError):
-    """ComfyUI 返回错误或超时。"""
+    """ComfyUI 返回错误、连不上或者超时。"""
 
 
 class ComfyClient:
@@ -44,14 +44,33 @@ class ComfyClient:
 
     # ---------- 只读探测 ----------
 
+    def _as_comfy_error(self, exc: Exception) -> ComfyError:
+        """把 httpx 的异常翻译成 ComfyError。
+
+        各工具只捕获 ComfyError 并回 502，所以连接被拒、超时这类网络错误
+        必须在客户端内部就转掉，否则会漏成 500 纯文本。
+        """
+        if isinstance(exc, httpx.HTTPStatusError):
+            return ComfyError(
+                f"{exc.request.url.path} 返回 {exc.response.status_code}: "
+                f"{exc.response.text[:300]}")
+        return ComfyError(f"连不上 ComfyUI（{self.base_url}）：{type(exc).__name__}: {exc}")
+
+    async def _call(self, method: str, path: str, **kwargs) -> httpx.Response:
+        """发一次请求，网络层错误与非 2xx 全部转成 ComfyError。"""
+        try:
+            r = await self._client.request(method, path, **kwargs)
+            r.raise_for_status()
+            return r
+        except httpx.HTTPError as exc:
+            raise self._as_comfy_error(exc) from exc
+
     async def system_stats(self) -> dict:
-        r = await self._client.get("/system_stats")
-        r.raise_for_status()
+        r = await self._call("GET", "/system_stats")
         return r.json()
 
     async def object_info(self) -> dict:
-        r = await self._client.get("/object_info")
-        r.raise_for_status()
+        r = await self._call("GET", "/object_info")
         return r.json()
 
     async def text_encoder_files(self) -> list[str]:
@@ -67,9 +86,7 @@ class ComfyClient:
         """上传图片到 ComfyUI input 目录，返回实际可用的文件名。"""
         files = {"image": (filename, content, "application/octet-stream")}
         data = {"overwrite": "true", "type": "input"}
-        r = await self._client.post("/upload/image", files=files, data=data)
-        if r.status_code != 200:
-            raise ComfyError(f"upload failed {r.status_code}: {r.text[:500]}")
+        r = await self._call("POST", "/upload/image", files=files, data=data)
         body = r.json()
         sub = body.get("subfolder") or ""
         name = body.get("name") or filename
@@ -77,15 +94,13 @@ class ComfyClient:
 
     async def free(self, unload_models: bool = True, free_memory: bool = True) -> None:
         """让 ComfyUI 卸载已加载的模型、清掉显存缓存（做超分这种重活前先腾地方）。"""
-        r = await self._client.post(
-            "/free", json={"unload_models": unload_models, "free_memory": free_memory})
-        if r.status_code != 200:
-            raise ComfyError(f"free failed {r.status_code}: {r.text[:300]}")
+        await self._call(
+            "POST", "/free",
+            json={"unload_models": unload_models, "free_memory": free_memory})
 
     async def queue_state(self) -> dict:
         """ComfyUI 队列里还有没有东西在跑（含别人从 Comfy 原生界面提交的）。"""
-        r = await self._client.get("/queue")
-        r.raise_for_status()
+        r = await self._call("GET", "/queue")
         body = r.json()
         return {
             "running": len(body.get("queue_running") or []),
@@ -189,13 +204,17 @@ class ComfyClient:
             self._freed = False
             self._last_active = time.monotonic()
         try:
-            r = await self._client.post("/prompt", json=payload)
-            if r.status_code != 200:
-                # ComfyUI 的校验错误都在 body 里，原样抛出来方便排错
-                raise ComfyError(f"prompt rejected {r.status_code}: {r.text[:2000]}")
+            try:
+                r = await self._client.post("/prompt", json=payload)
+                if r.status_code != 200:
+                    # ComfyUI 的校验错误都在 body 里，原样抛出来方便排错
+                    raise ComfyError(f"prompt rejected {r.status_code}: {r.text[:2000]}")
+            except httpx.HTTPError as exc:
+                raise self._as_comfy_error(exc) from exc
             prompt_id = r.json()["prompt_id"]
 
             started = time.time()
+            misses = 0            # 连续查不到 history 的次数，判定为 ComfyUI 掉了
             while True:
                 await asyncio.sleep(0.5)
                 try:
@@ -203,12 +222,19 @@ class ComfyClient:
                 except httpx.HTTPError:
                     h = None
                 if h is not None and h.status_code == 200:
+                    misses = 0
                     entry = h.json().get(prompt_id)
                     if entry:
                         status = entry.get("status") or {}
                         if status.get("status_str") == "error":
                             raise ComfyError(f"execution error: {status.get('messages')}")
                         return prompt_id, (entry.get("outputs") or {})
+                else:
+                    misses += 1
+                    if misses >= 5:
+                        raise ComfyError(
+                            f"连不上 ComfyUI（{self.base_url}），任务状态查不到"
+                            f"（prompt_id={prompt_id}）")
                 if time.time() - started > timeout:
                     raise ComfyError(f"timeout after {timeout}s (prompt_id={prompt_id})")
         finally:

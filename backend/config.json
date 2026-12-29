@@ -10,17 +10,14 @@
   },
   "glbview": {
     "roots": [
-      { "name": "工作区模型库", "path": "data/models" },
-      { "name": "临时目录", "path": "临时目录" },
-      { "name": "底模系统输出", "path": "base-system/output" }
+      { "name": "工作区模型库", "path": "data/models" }
     ]
   },
   "pmxview": {
     "roots": [
-      { "name": "临时目录", "path": "临时目录" },
       { "name": "工作区模型库", "path": "data/models" }
     ],
-    "vmd_dir": "临时目录"
+    "vmd_dir": ""
   },
   "comfy": {
     "base_url": "http://127.0.0.1:8188",

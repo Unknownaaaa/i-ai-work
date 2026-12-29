@@ -10,7 +10,7 @@
   pose     参考图 → AnimaPoseControl(R0_thin, 1024) → VAEEncode → LoraLoaderModelOnly(anima_pose_preview2)
                   → AnimaControlApply(control_embedder_path=anima_pose_preview2) → KSampler
 
-注意两个实读源码才发现的传参坑（docs/control/进度.md 有记）：
+注意两个实读源码才发现的传参坑：
 1. DA3Render 的 normalization / apply_sky_clip 是动态下拉子参数，API 里键名要写成
    "output.normalization" / "output.apply_sky_clip"，写成裸键会被 /prompt 校验拒掉。
 2. 控制图与潜变量必须同尺寸：参考图在后端先等比缩进 1024×1024 白底方画布（不裁切），

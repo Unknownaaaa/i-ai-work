@@ -67,8 +67,10 @@ Requirements: Python 3.10+ (developed on 3.13, Windows). The backend is pure Pyt
 ```powershell
 cd backend
 python -m venv .venv
+# Windows (PowerShell)
 .venv\Scripts\pip install -r requirements.txt
-# Linux / macOS: .venv/bin/pip install -r requirements.txt
+# Linux / macOS (bash/zsh)
+.venv/bin/pip install -r requirements.txt
 ```
 
 ### 2. Hook up ComfyUI (only needed for generation tools)
@@ -131,6 +133,7 @@ python scripts/check.py
 cd backend
 run.cmd
 #   or: .venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8800
+# Linux / macOS: .venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8800
 ```
 
 Open `http://127.0.0.1:8800/` and verify:

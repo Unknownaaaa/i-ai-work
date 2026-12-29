@@ -67,8 +67,10 @@ LICENSE / NOTICE
 ```powershell
 cd backend
 python -m venv .venv
+# Windows（PowerShell）
 .venv\Scripts\pip install -r requirements.txt
-# Linux / macOS：.venv/bin/pip install -r requirements.txt
+# Linux / macOS（bash/zsh）
+.venv/bin/pip install -r requirements.txt
 ```
 
 ### 2. 接 ComfyUI（想用生成类工具才需要）
@@ -131,6 +133,7 @@ python scripts/check.py
 cd backend
 run.cmd
 #   或：.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8800
+# Linux / macOS：.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8800
 ```
 
 打开 `http://127.0.0.1:8800/` 验收：

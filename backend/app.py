@@ -118,14 +118,30 @@ LOCAL_PAGES = _load_local_pages()
 LOCAL_SLUGS = {pg["slug"] for grp in LOCAL_PAGES for pg in grp["pages"]}
 
 
+def _comfy_python(root: Path) -> Path | None:
+    """ComfyUI 虚拟环境里的解释器：Windows 在 Scripts，Linux/macOS 在 bin。"""
+    for rel in ((".venv", "Scripts", "python.exe"), (".venv", "bin", "python"),
+                ("venv", "Scripts", "python.exe"), ("venv", "bin", "python")):
+        p = root.joinpath(*rel)
+        if p.exists():
+            return p
+    return None
+
+
 def launch_comfy() -> dict:
     """用 _iwork 自己的参数起 ComfyUI（不依赖任何外部启动脚本）。"""
     lc = CONFIG["comfy"].get("launcher") or {}
-    root = Path(lc.get("comfy_root", ""))
-    py = root / ".venv" / "Scripts" / "python.exe"
+    raw_root = (lc.get("comfy_root") or "").strip()
+    if not raw_root:
+        return {"started": False,
+                "reason": "config.json 里没配 comfy.launcher.comfy_root，跳过自动拉起"}
+    root = Path(raw_root)
     main = root / "main.py"
-    if not py.exists() or not main.exists():
-        return {"started": False, "reason": f"找不到 ComfyUI 的 python 或 main.py：{root}"}
+    if not main.exists():
+        return {"started": False, "reason": f"找不到 ComfyUI 的 main.py：{root}"}
+    py = _comfy_python(root)
+    if py is None:
+        return {"started": False, "reason": f"ComfyUI 目录下没有 venv 解释器：{root}"}
 
     out_dir = (WORKSPACE / lc.get("output_dir", "data/comfy-output")).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -169,10 +185,17 @@ async def watch_comfy(app: FastAPI) -> None:
 
     if not CONFIG["comfy"].get("autostart"):
         app.state.comfy_state = "offline"
+        app.state.comfy_launch = {"started": False, "reason": "comfy.autostart 为 false"}
+        return
+
+    launch = launch_comfy()
+    app.state.comfy_launch = launch
+    if not launch.get("started"):
+        # 起不来就直接判定离线，别在前端顶着一屏 starting 等三分钟
+        app.state.comfy_state = "offline"
         return
 
     app.state.comfy_state = "starting"
-    app.state.comfy_launch = launch_comfy()
     wait_s = CONFIG["comfy"]["launcher"].get("startup_wait_seconds", 180)
     deadline = time.time() + wait_s
     while time.time() < deadline:
