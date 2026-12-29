@@ -1,0 +1,24 @@
+# ============================================================
+# _iwork .gitignore
+# 这里只放通用的运行产物与本地配置；
+# 个人私有路径统一放在 .git/info/exclude（仅本机生效，不进仓库）。
+# ============================================================
+
+# ---- Python 运行环境 ----
+/backend/.venv/
+/backend/logs/
+__pycache__/
+*.pyc
+*.pyo
+
+# ---- 本地私有配置（覆盖 config.json / 扩展启动台页面，不提交）----
+/backend/config.local.json
+/backend/local_pages.json
+
+# ---- 运行期数据 / 浏览器配置 ----
+/data/
+/.chromeapp/
+
+# ---- 模型权重与压缩包 ----
+/models/
+/*.zip

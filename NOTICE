@@ -1,0 +1,39 @@
+NOTICE — 第三方组件与声明
+
+本项目（_iwork 工具台）自身代码采用 LICENSE 中的「个人非商用许可」。
+以下第三方组件随仓库分发或为其运行时依赖，版权归各自作者所有，按各自许可使用。
+
+一、随仓库分发的第三方代码（web/vendor/）
+
+- three.js 0.185 及其官方 addons（OrbitControls / GLTFLoader / FBXLoader /
+  BufferGeometryUtils / SkeletonUtils / NURBSCurve / NURBSUtils / TGALoader）
+  Copyright © three.js authors，MIT License
+- three.js MMD addons（MMDLoader / MMDAnimationHelper / MMDToonShader /
+  MMDPhysics / CCDIKSolver）
+  Copyright © three.js authors / Takahiro Aoyagi，MIT License
+- mmd-parser（web/vendor/mmd/libs/mmdparser.module.js）
+  Copyright © Takahiro Aoyagi，MIT License
+- ammo.js / ammo.wasm.js（Bullet Physics 的 JavaScript / WASM 移植）
+  zlib License
+- fflate（web/vendor/three/libs/fflate.module.js）
+  Copyright © Arjun Barrett，MIT License
+
+二、运行时外部依赖（不随仓库分发，由使用者自行安装）
+
+- ComfyUI：本项目只通过其本地 HTTP API 调用，不包含其代码；ComfyUI 及其
+  自定义节点、模型权重遵循各自的许可。
+- 各类模型权重：本项目不包含、不分发任何模型权重。权重文件由使用者自行
+  获取与安装，其使用受对应模型许可约束。
+- Python 依赖：fastapi / uvicorn / httpx / python-multipart / pillow 等，
+  遵循各自的开源许可。
+
+三、关于提示词示例
+
+界面与配置中的部分示例提示词仅作界面演示文本，不主张任何权利；本项目与
+任何模型厂商、平台无关联、无合作或背书关系。
+
+四、未包含的内容
+
+- 游戏类项目、角色素体 / 线稿等开发中工具的完整实现、个人数据与开发日志
+  不在本仓库范围内。
+- 仓库内不包含任何第三方素材模型（PMX / FBX / GLB 示例、动作文件等）。

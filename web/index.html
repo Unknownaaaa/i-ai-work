@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>_iwork 工具台</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .head { margin: 8px 0 22px; }
+  .head h2 { font-size: 22px; margin: 0 0 6px; }
+  .head p { color: var(--muted); margin: 0; }
+  .legend { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+
+  .badge {
+    font-size: 11px; font-weight: 500; border-radius: 999px; padding: 1px 8px;
+    white-space: nowrap; border: 1px solid var(--line); color: var(--muted);
+  }
+  .badge.ok { color: var(--ok); border-color: rgba(56, 193, 114, .45); }
+  .badge.warn { color: var(--warn); border-color: rgba(240, 173, 78, .45); }
+  .badge.dev { color: #b48cff; border-color: rgba(180, 140, 255, .45); }
+
+  .group { margin-bottom: 24px; }
+  .group[hidden] { display: none !important; }
+  .group-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
+  .group-head h3 { margin: 0; font-size: 15px; }
+  .group-note { color: var(--muted); font-size: 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+
+  .card {
+    display: block;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 18px 16px;
+    color: var(--text);
+    transition: border-color .15s, transform .15s;
+  }
+  .card[hidden] { display: none !important; }
+  .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .card.dev { border-style: dashed; }
+  .card .ico { font-size: 22px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .card h3 .cnt {
+    font-size: 11px; font-weight: 400; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; white-space: nowrap;
+  }
+  .card p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .card .tag { display: inline-block; margin-top: 12px; font-size: 11.5px; color: var(--accent); }
+
+  /* 工具完整链路：一条横排流程 */
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+  .flow .step {
+    flex: 1 1 180px; display: flex; flex-direction: column; gap: 4px;
+    padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--panel); color: var(--text);
+  }
+  .flow a.step:hover { border-color: var(--accent); }
+  .flow .step b { font-size: 13px; }
+  .flow .step span { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .flow .arrow { align-self: center; color: var(--muted); }
+
+  footer { margin-top: 34px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>_iwork 工具台</h1>
+  <div class="spacer"></div>
+  <span class="pill" id="health"><span class="dot"></span> 检查中…</span>
+</div>
+
+<div class="wrap">
+  <div class="head">
+    <h2>本地工具入口</h2>
+    <p>所有工具共用一个后端服务，每个工具一个独立页；按用途分块：工具完整链路、生成、理解与设定、音频、资产与预览、建模与线稿。</p>
+    <div class="legend">状态：<span class="badge ok">稳定</span> 日常在用 <span class="badge warn">可用</span> 已跑通、仍在补全 <span class="badge dev">开发中</span> 半成品，只放目标说明</div>
+  </div>
+
+  <!-- ============ 工具完整链路 ============ -->
+  <section class="group">
+    <div class="group-head">
+      <h3>工具完整链路</h3>
+      <span class="group-note">反推得到的标签 / 描述进库 → 文生图从库里挑词出图 → 任意图再进改图工具 → 立绘进角色卡出设定图</span>
+    </div>
+    <div class="flow">
+      <a class="step" href="/interrogate">
+        <b>1 · 读图反推</b>
+        <span>一张图 → 标签串 / 自然句描述，同步进标签库、描述库</span>
+      </a>
+      <span class="arrow">→</span>
+      <a class="step" href="/txt2img">
+        <b>2 · 文生图</b>
+        <span>从库里挑词出图，支持常规单图 / 角色三视图 / 透明底 / 超分放大</span>
+      </a>
+      <span class="arrow">→</span>
+      <div class="step">
+        <b>3 · 改图</b>
+        <span><a href="/img2img">图生图</a> · <a href="/inpaint">涂抹重绘</a> · <a href="/outpaint">扩图</a> · <a href="/control">结构控制</a></span>
+      </div>
+      <span class="arrow">→</span>
+      <a class="step" href="/character">
+        <b>4 · 角色卡</b>
+        <span>立绘 → 三视图 → 读图补设定、自动配色 → 角色设定图</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ 生成 ============ -->
+  <section class="group">
+    <div class="group-head">
+      <h3>生成</h3>
+      <span class="group-note">围绕 ComfyUI 的出图与改图</span>
+    </div>
+    <div class="grid">
+      <a class="card" href="/txt2img">
+        <div class="ico">🎨</div>
+        <h3>文生图 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="txt2img"></span></h3>
+        <p>提示词直接从标签库 / 描述库里挑，用本地生图模型出图。参数带白话说明，每张图一条任务记录。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/img2img">
+        <div class="ico">🪄</div>
+        <h3>图生图 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="img2img"></span></h3>
+        <p>传 1–3 张参考图 + 写一句要改什么，按指令改：换颜色、加物件、换背景、改表情，人物和构图不动。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/inpaint">
+        <div class="ico">🖌️</div>
+        <h3>涂抹重绘 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="inpaint"></span></h3>
+        <p>在原图上涂哪改哪，写一句这块要画成什么。只在蒙版内重画，没涂的地方一个像素都不动。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/outpaint">
+        <div class="ico">🖼️</div>
+        <h3>扩图 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="outpaint"></span></h3>
+        <p>往左 / 右 / 上 / 下把画布接出去，写一句接出来的是什么（背景、环境）。原图保持不动，接缝一圈自动融合。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/control">
+        <div class="ico">📐</div>
+        <h3>结构控制 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="control"></span></h3>
+        <p>传一张参考图，按它的轮廓 / 线稿 / 深度布局 / 人物姿态出新图，控制图随结果一并留档。</p>
+        <span class="tag">打开 →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ 理解与设定 ============ -->
+  <section class="group">
+    <div class="group-head">
+      <h3>理解与设定</h3>
+      <span class="group-note">读图入库与角色设定</span>
+    </div>
+    <div class="grid">
+      <a class="card" href="/interrogate">
+        <div class="ico">🔍</div>
+        <h3>读图反推提示词 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="interrogate"></span></h3>
+        <p>拖入图片，用本地视觉语言模型反推成生图提示词。支持标签串 / 自然句两种模式，可批量。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/character">
+        <div class="ico">🃏</div>
+        <h3>角色卡 <span class="badge warn">可用</span> <span class="cnt">固定三步</span></h3>
+        <p>上传角色立绘：自动读图反推并同步标签 / 描述 → 生成正 / 侧 / 背三视图 → 读图补设定并排成角色设定图。</p>
+        <span class="tag">打开 →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ 音频 ============ -->
+  <section class="group">
+    <div class="group-head">
+      <h3>音频</h3>
+      <span class="group-note">音效与短 BGM</span>
+    </div>
+    <div class="grid">
+      <a class="card" href="/audio">
+        <div class="ico">🎵</div>
+        <h3>音频工坊 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="audio"></span></h3>
+        <p>生成游戏音效和短 BGM：音效 / 短 BGM 两个模式，8 步快速生成，最长 120 秒，结果可直接试听和下载。</p>
+        <span class="tag">打开 →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ 资产与预览 ============ -->
+  <section class="group">
+    <div class="group-head">
+      <h3>资产与预览</h3>
+      <span class="group-note">模型查看与权重说明（不依赖 ComfyUI）</span>
+    </div>
+    <div class="grid">
+      <a class="card" href="/glb">
+        <div class="ico">🧊</div>
+        <h3>模型预览 <span class="badge ok">稳定</span></h3>
+        <p>GLB / FBX 通用查看器：左边按目录翻模型，面数、顶点、材质、贴图、骨骼、表情、尺寸一眼看清；FBX 会自动按 cm 归一单位、外置贴图（含 tga）也能挂上。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/pmx">
+        <div class="ico">🎎</div>
+        <h3>PMX 预览 <span class="badge ok">稳定</span></h3>
+        <p>MMD 模型原生渲染：toon 材质、球面贴图都对得上；能挂 VMD 动作、带头发裙摆物理，可暂停、拖进度、关物理。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/models">
+        <div class="ico">🗂️</div>
+        <h3>模型说明 <span class="badge ok">稳定</span> <span class="cnt" data-cnt="models"></span></h3>
+        <p>所有接入的权重模型在这里统一维护：下拉里的显示名、那句白话说明、推荐档（★ 快 / 细节）。各工具页直接读这里。</p>
+        <span class="tag">打开 →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ 建模与线稿（开发中） ============ -->
+  <section class="group">
+    <div class="group-head">
+      <h3>建模与线稿</h3>
+      <span class="group-note">开发中，公开仓只放目标说明占位页</span>
+    </div>
+    <div class="grid">
+      <a class="card dev" href="/linespec">
+        <div class="ico">📏</div>
+        <h3>参数线稿 <span class="badge dev">开发中</span></h3>
+        <p>按参数程序化生成正 / 侧 / 背三视图线稿与关键断面，带尺寸标注和头身刻度；可导出 SVG / PNG / JSON 规格，作为建模前的可验收标准。</p>
+        <span class="tag" data-tag="linespec">打开 →</span>
+      </a>
+
+      <a class="card dev" href="/base">
+        <div class="ico">🧬</div>
+        <h3>底模系统 <span class="badge dev">开发中</span></h3>
+        <p>用体型参数程序化生成角色素体底模，页面内三维预览，带正 / 侧 / 背、局部特写机位与历史产物。</p>
+        <span class="tag" data-tag="base">打开 →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- 额外的本地页面分组由 /api/pages 返回（来源：backend/local_pages.json，可选、不进仓库） -->
+  <div id="extra-groups"></div>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+async function check() {
+  const el = document.getElementById('health');
+  const foot = document.getElementById('foot');
+  try {
+    const r = await fetch('/api/health');
+    const j = await r.json();
+    if (j.comfy && j.comfy.ok) {
+      el.innerHTML = '<span class="dot ok"></span> ComfyUI 在线 ' + (j.comfy.version || '');
+      foot.textContent = 'ComfyUI: ' + j.comfy.url + ' · 可用显存 ' + Math.round((j.comfy.vram_free_mb || 0) / 1024) + ' GB';
+    } else {
+      el.innerHTML = '<span class="dot err"></span> ComfyUI 未连接';
+      foot.textContent = (j.comfy && j.comfy.error) || '后端在线，但连不上 ComfyUI';
+    }
+  } catch (e) {
+    el.innerHTML = '<span class="dot err"></span> 后端未启动';
+    foot.textContent = '后端没起来：在 backend 目录双击 run.cmd';
+    return;
+  }
+  // 顺手把积累量带上，打开就能看到攒了多少
+  try {
+    const s = await (await fetch('/api/interrogate/stats')).json();
+    const jb = await (await fetch('/api/jobs?limit=1')).json();
+    foot.textContent += ` · 标签库 ${s.tags} · 描述库 ${s.descriptions} · 任务 ${jb.total} 条`;
+  } catch (e) { /* 统计拿不到不影响主流程 */ }
+}
+
+// 卡片标题后的「含 N 个权重模型」，数量从各工具接口现算，换模型不用改这里
+async function fillCounts() {
+  const pick = {
+    interrogate: async () => (await (await fetch('/api/interrogate/models')).json()).items || [],
+    txt2img: async () => (await (await fetch('/api/txt2img/models')).json()).models || [],
+    img2img: async () => (await (await fetch('/api/img2img/options')).json()).models || [],
+    inpaint: async () => (await (await fetch('/api/inpaint/options')).json()).models || [],
+    outpaint: async () => (await (await fetch('/api/outpaint/options')).json()).models || [],
+    control: async () => (await (await fetch('/api/control/options')).json()).models || [],
+    audio: async () => (await (await fetch('/api/audio/options')).json()).models || [],
+    models: async () => (await (await fetch('/api/models')).json()).items || [],
+  };
+  for (const tool of Object.keys(pick)) {
+    const el = document.querySelector(`[data-cnt="${tool}"]`);
+    if (!el) continue;
+    try {
+      const list = await pick[tool]();
+      el.textContent = `含 ${list.length} 个权重模型`;
+    } catch (e) {
+      el.textContent = '';
+    }
+  }
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// 按本机实际有的页面显示：开发中工具在公开仓只有占位页；额外分组（如本地小游戏）由 local_pages.json 提供
+async function applyPages() {
+  try {
+    const p = await (await fetch('/api/pages')).json();
+    const wrap = document.getElementById('extra-groups');
+    for (const g of (p.extra_groups || [])) {
+      const sec = el('section', 'group');
+      const head = el('div', 'group-head');
+      head.append(el('h3', '', g.title || '本地页面'), el('span', 'group-note', g.note || ''));
+      const grid = el('div', 'grid');
+      for (const pg of (g.pages || [])) {
+        const a = el('a', 'card');
+        a.href = '/' + pg.slug;
+        const t = el('h3', '', pg.title || pg.slug);
+        if (pg.badge) t.append(' ', el('span', 'badge dev', pg.badge));
+        a.append(el('div', 'ico', pg.icon || '🧩'), t, el('p', '', pg.desc || ''), el('span', 'tag', '打开 →'));
+        grid.append(a);
+      }
+      sec.append(head, grid);
+      wrap.append(sec);
+    }
+    if (!p.base_dev) {
+      const el2 = document.querySelector('[data-tag="base"]');
+      if (el2) el2.textContent = '查看目标说明 →';
+    }
+    if (!p.linespec_dev) {
+      const el2 = document.querySelector('[data-tag="linespec"]');
+      if (el2) el2.textContent = '查看目标说明 →';
+    }
+  } catch (e) { /* 后端没起来：不显示额外分组，开发中工具保持默认文案 */ }
+}
+
+check();
+fillCounts();
+applyPages();
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>图生图 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .layout { display: grid; grid-template-columns: 392px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .card + .card { margin-top: 14px; }
+  .card h2 {
+    font-size: 13px; margin: 0 0 12px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .hint { font-weight: 400; }
+
+  /* 参考图：拖进来或点一下选；多图时每张一个格子 */
+  .drop {
+    border: 1px dashed var(--line); border-radius: 10px;
+    background: var(--panel-2); padding: 18px 14px; text-align: center;
+    color: var(--muted); font-size: 12.5px; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: rgba(76, 141, 255, .08); }
+  .drop b { color: var(--text); display: block; margin-bottom: 4px; font-size: 13px; }
+  .drop.mini { padding: 12px 10px; margin-top: 8px; }
+  .drop.mini b { font-size: 12.5px; }
+
+  .srcs { display: flex; flex-direction: column; gap: 10px; }
+  .src {
+    position: relative; border: 1px solid var(--line); border-radius: 10px;
+    background: #0f1114; overflow: hidden;
+  }
+  .src.main { border-color: rgba(76, 141, 255, .55); }
+  .src .pic {
+    width: 100%; max-height: 260px; display: flex; align-items: center; justify-content: center;
+  }
+  .src .pic img { max-width: 100%; max-height: 260px; display: block; cursor: zoom-in; }
+  .src .bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px; font-size: 11.5px; color: var(--muted);
+    background: var(--panel-2); border-top: 1px solid var(--line);
+  }
+  .src .bar .tag {
+    flex: none; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); font-size: 11px;
+  }
+  .src.main .bar .tag { color: var(--accent); border-color: var(--accent); }
+  .src .bar .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cfd4dd; }
+  .src .bar button {
+    flex: none; padding: 2px 8px; font-size: 11.5px; cursor: pointer;
+  }
+
+  .srchint {
+    margin-top: 8px; font-size: 11.5px; line-height: 1.5; color: var(--muted);
+    background: rgba(76, 141, 255, .08); border: 1px solid rgba(76, 141, 255, .25);
+    border-radius: 8px; padding: 7px 9px;
+  }
+  .srchint b { color: var(--accent); font-weight: 600; }
+
+  .params { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > .lab { font-size: 12px; color: var(--text); }
+  .field > .note {
+    font-size: 11px; color: var(--muted); line-height: 1.4;
+    overflow: hidden; text-overflow: ellipsis; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .field select, .field input { width: 100%; }
+
+  textarea#ins {
+    width: 100%; min-height: 76px; resize: vertical;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font: inherit; font-size: 13px; line-height: 1.5;
+  }
+  .tips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .tips .t {
+    font-size: 11.5px; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+  }
+  .tips .t:hover { color: var(--accent); border-color: var(--accent); }
+  .tips .t.off { opacity: .38; cursor: not-allowed; }
+  .tips .t.off:hover { color: var(--muted); border-color: var(--line); }
+
+  /* 候选指令：模型按当前图片生成的几条，点一条填进输入框 */
+  .cands { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .cand {
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+    background: var(--panel-2); cursor: pointer;
+  }
+  .cand:hover { border-color: var(--accent); background: rgba(76, 141, 255, .08); }
+  .cand .k { font-size: 11px; color: var(--accent); }
+  .cand p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: #cfd4dd; }
+
+  .card h2 .btn { padding: 3px 9px; font-size: 11.5px; font-weight: 400; }
+  .card h2 .grow { flex: 1; }
+
+  /* 指令库维护面板 */
+  dialog#lib {
+    width: min(760px, 94vw); max-height: 84vh; padding: 16px 18px;
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  dialog#lib::backdrop { background: rgba(0, 0, 0, .62); }
+  dialog#lib h3 { margin: 0 0 4px; font-size: 14px; }
+  dialog#lib .sub { font-size: 11.5px; color: var(--muted); margin-bottom: 10px; }
+  dialog#lib .liblist {
+    max-height: 38vh; overflow: auto; display: flex; flex-direction: column; gap: 6px;
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--panel-2);
+  }
+  dialog#lib .libitem { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; }
+  dialog#lib .libitem .k {
+    flex: none; font-size: 10.5px; padding: 1px 6px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--accent);
+  }
+  dialog#lib .libitem .t2 { flex: 1; color: #cfd4dd; word-break: break-word; }
+  dialog#lib .libitem button { flex: none; padding: 1px 7px; font-size: 11px; }
+  dialog#lib .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  dialog#lib .row > * { flex: 1; min-width: 110px; }
+  dialog#lib input, dialog#lib select, dialog#lib textarea {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px 8px; font: inherit; font-size: 12.5px;
+  }
+  dialog#lib textarea { min-height: 58px; width: 100%; margin-top: 8px; }
+
+  .actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .actions .spacer { flex: 1; }
+
+  .res {
+    display: grid; grid-template-columns: 200px 200px 1fr; gap: 14px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 12px; margin-bottom: 12px;
+  }
+  @media (max-width: 900px) { .res { grid-template-columns: 1fr 1fr; } }
+  .res .pic {
+    background: #0f1114; border: 1px solid var(--line);
+    border-radius: 8px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    max-height: 240px;
+  }
+  .res .pic img { width: 100%; height: auto; display: block; cursor: zoom-in; }
+  .res .pic .cap {
+    font-size: 11px; color: var(--muted); position: absolute;
+  }
+  .res .col { display: flex; flex-direction: column; gap: 6px; }
+  .res .col .lb { font-size: 11.5px; color: var(--muted); }
+  /* 多图参考：左栏里几张参考图小图横排，右下角标序号 */
+  .res .col .imgs { display: flex; gap: 5px; flex-wrap: wrap; }
+  .res .col .imgs .mini {
+    position: relative; width: 62px; height: 62px; border: 1px solid var(--line);
+    border-radius: 6px; overflow: hidden; background: #0f1114;
+  }
+  .res .col .imgs .mini img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+  .res .col .imgs .mini i {
+    position: absolute; left: 2px; top: 2px; font-style: normal; font-size: 10px;
+    background: rgba(0, 0, 0, .65); color: #fff; padding: 0 4px; border-radius: 4px;
+  }
+  .res .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .res .code { color: var(--accent); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .res .txt { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: #cfd4dd; word-break: break-word; }
+  .res .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .res .acts .btn { padding: 5px 10px; font-size: 12px; }
+
+  .st { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line); }
+  .st.running { color: var(--accent); border-color: var(--accent); }
+  .st.done { color: var(--ok); border-color: var(--ok); }
+  .st.error { color: var(--err); border-color: var(--err); }
+
+  .empty { color: var(--muted); text-align: center; padding: 26px 0; }
+  .err-msg { color: var(--err); font-size: 12.5px; margin-top: 6px; }
+
+  #lightbox {
+    display: none; position: fixed; inset: 0; z-index: 50;
+    background: rgba(0, 0, 0, .82); align-items: center; justify-content: center;
+  }
+  #lightbox.on { display: flex; }
+  #lightbox img { max-width: 94vw; max-height: 94vh; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/">← 工具台</a>
+  <h1>图生图</h1>
+  <div class="spacer"></div>
+  <span class="pill" id="health"><span class="dot"></span> 检查中…</span>
+</div>
+
+<div class="wrap">
+  <div class="layout">
+    <!-- 左：参考图 + 指令 + 参数 -->
+    <div>
+      <div class="card">
+        <h2>参考图 <span class="hint" id="srcHint">拖进来或点一下选 · 最多 3 张</span></h2>
+        <div class="srcs" id="srcs"></div>
+        <div class="drop" id="drop">
+          <b>点击选图 / 拖图进来</b>
+          <span id="dropNote">支持 png · jpg · webp · bmp，单张 ≤ 30MB</span>
+        </div>
+        <div class="srchint" id="srchint" style="display:none"></div>
+        <input type="file" id="file" accept=".png,.jpg,.jpeg,.webp,.bmp" multiple hidden>
+      </div>
+
+      <div class="card">
+        <h2>改什么 <span class="hint">写一句话，一条改一件事</span>
+          <span class="grow"></span>
+          <button class="btn" id="sugBtn" title="按当前参考图生成几条候选，点一条填进输入框">让它出候选</button>
+          <button class="btn" id="libBtn" title="维护指令库（按编辑类型分组的句子）">指令库</button>
+        </h2>
+        <textarea id="ins" placeholder="change the shirt to bright red"></textarea>
+        <div class="cands" id="cands" style="display:none"></div>
+        <div class="tips" id="tips"></div>
+        <div class="hint" id="sugTip" style="margin-top:6px;display:none"></div>
+      </div>
+
+      <div class="card">
+        <h2>参数 <span class="hint">每一项下面一行小字就是它的意思</span></h2>
+        <div class="params">
+          <div class="field" style="grid-column: 1 / -1;">
+            <div class="lab">模型</div>
+            <select id="model"></select>
+            <div class="note" id="noteModel"></div>
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <div class="lab">输出尺寸</div>
+            <select id="size"></select>
+            <div class="note" id="noteSize"></div>
+          </div>
+          <div class="field">
+            <div class="lab">步数</div>
+            <input type="number" id="steps" min="4" max="30" step="1">
+            <div class="note" id="noteSteps"></div>
+          </div>
+          <div class="field">
+            <div class="lab">随机种子</div>
+            <input type="number" id="seed" value="-1" step="1">
+            <div class="note" id="noteSeed"></div>
+          </div>
+          <div class="field">
+            <div class="lab">采样器</div>
+            <select id="sampler"></select>
+            <div class="note" id="noteSampler"></div>
+          </div>
+          <div class="field">
+            <div class="lab">调度器</div>
+            <select id="scheduler"></select>
+            <div class="note" id="noteScheduler"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="start">开始改图</button>
+          <span class="hint" id="status"></span>
+          <div class="spacer"></div>
+          <span class="hint" id="speed"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：结果（左输入 / 右输出对照） -->
+    <div>
+      <div id="list"><div class="empty">还没有改过图</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="lightbox"><img id="lightimg" alt=""></div>
+
+<dialog id="lib">
+  <h3>指令库</h3>
+  <div class="sub">按编辑类型分组，存的都是英文指令。约束来自官方那 13 类（换背景 / 换画风 / 加删换物件 / 换颜色材质 / 光照天气 / 改文字 / 换装 / 姿态表情 + 多图 5 类），标了「需要 N 张图」的句子只在放够图时才可用。</div>
+  <div class="liblist" id="liblist"></div>
+  <div class="row">
+    <select id="libKind"></select>
+    <input id="libLabel" placeholder="按钮名（中文，如 换装）">
+    <input id="libNeed" type="number" min="1" max="3" step="1" value="1" title="需要几张参考图">
+  </div>
+  <textarea id="libText" placeholder="英文指令，例如 the girl from image 1 wears the dress from image 2, keep her pose"></textarea>
+  <input id="libNote" placeholder="说明（可选，鼠标悬停时显示）" style="width:100%;margin-top:8px">
+  <div class="row">
+    <button class="btn primary" id="libSave">保存</button>
+    <button class="btn" id="libClear">清空表单</button>
+    <button class="btn" id="libClose">关了</button>
+  </div>
+</dialog>
+
+<script src="/static/img2img/app.js"></script>
+</body>
+</html>

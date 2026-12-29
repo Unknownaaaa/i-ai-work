@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>角色卡 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  .wrap2 { max-width: 1720px; margin: 0 auto; padding: 18px 20px 34px; }
+  .page { display: grid; grid-template-columns: 410px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1180px) { .page { grid-template-columns: 1fr; } }
+
+  .side { display: flex; flex-direction: column; gap: 12px; }
+  .cardp {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 13px 14px;
+  }
+  .cardp h2 {
+    margin: 0 0 10px; font-size: 13.5px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .cardp h2 .num {
+    width: 20px; height: 20px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent); color: #fff; font-size: 12px; flex: none;
+  }
+  .cardp h2 .status { margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+  .cardp h2 .status.done { color: var(--ok); }
+  .cardp h2 .status.running { color: var(--accent); }
+  .cardp h2 .status.error { color: var(--err); }
+
+  .drop {
+    border: 1.5px dashed var(--line); border-radius: 8px;
+    padding: 16px 12px; text-align: center; color: var(--muted);
+    cursor: pointer; transition: border-color .15s, background .15s;
+    font-size: 12.5px;
+  }
+  .drop.over { border-color: var(--accent); background: rgba(76,141,255,.06); }
+  .drop b { color: var(--text); font-weight: 500; }
+  .drop span { display: block; font-size: 11.5px; margin-top: 4px; }
+
+  .src-row { display: flex; align-items: center; gap: 10px; margin: 9px 0 4px; }
+  .src-row img { width: 46px; height: 46px; object-fit: contain; background: #eef1f6; border-radius: 6px; border: 1px solid var(--line); }
+  .src-row .meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src-row .meta b { color: var(--text); font-weight: 500; display: block; }
+
+  .fl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .fl textarea { min-height: 58px; font-size: 12px; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .row .btn { padding: 6px 12px; font-size: 12.5px; }
+  .hint-line { color: var(--muted); font-size: 11.5px; line-height: 1.45; margin-top: 6px; }
+
+  .seg { display: flex; gap: 5px; margin-bottom: 8px; }
+  .seg button {
+    flex: 1; padding: 6px 4px; font-size: 12px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer;
+  }
+  .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .turn-preview {
+    max-width: 100%; margin-top: 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: #eceff4; display: block;
+  }
+
+  details.editor { margin-top: 10px; }
+  details.editor summary { cursor: pointer; color: var(--muted); font-size: 12px; outline: none; }
+  .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-top: 10px; }
+  .field-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+  .field-grid label.wide { grid-column: 1 / -1; }
+  .field-grid input, .field-grid textarea {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 7px; font-size: 12px; width: 100%;
+  }
+  .field-grid textarea { min-height: 48px; font-size: 12px; }
+  .parts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 8px; }
+  .parts-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+  .parts-grid input {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 7px; font-size: 12px; width: 100%;
+  }
+
+  /* ---------- 预览区 ---------- */
+  .preview-wrap { min-width: 0; }
+  .preview-head { display: flex; align-items: flex-start; gap: 12px; margin: 2px 0 12px; }
+  .preview-head h2 { margin: 0; font-size: 15px; }
+  .preview-head p { margin: 3px 0 0; }
+  .preview-head .pill { margin-left: auto; flex: none; }
+
+  .sheet {
+    --hero: none;
+    --turn: none;
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 86% 84%, rgba(76, 141, 255, .08), transparent 24%),
+      linear-gradient(155deg, var(--panel) 0%, #181b21 58%, var(--panel) 100%);
+    color: var(--text);
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    padding: 24px 26px 22px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
+    font-family: "Songti SC", "SimSun", "Noto Serif CJK SC", Georgia, serif;
+  }
+  .sheet::before {
+    content: ""; position: absolute; inset: 10px; border: 1px solid rgba(76, 141, 255, .13);
+    border-radius: 6px; pointer-events: none;
+  }
+  .sheet::after {
+    content: "❄"; position: absolute; right: 34px; bottom: 26px;
+    font-size: 64px; color: rgba(76, 141, 255, .10); line-height: 1;
+    pointer-events: none;
+  }
+  .sheet-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); position: relative; z-index: 1; }
+  .sheet-title { font-size: 31px; letter-spacing: 3px; font-weight: 700; color: var(--text); line-height: 1.1; }
+  .sheet-rule { width: 1px; height: 25px; background: var(--line); }
+  .head-chips { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; color: #b9c3d3; }
+  .head-chips span { white-space: nowrap; }
+  .head-chips i { color: var(--accent); font-style: normal; margin-right: 3px; }
+  .head-name { margin-left: auto; font-size: 14px; color: var(--muted); letter-spacing: 1px; }
+
+  .sheet-main { display: grid; grid-template-columns: 35% minmax(0, 1fr); gap: 18px; padding-top: 14px; position: relative; z-index: 1; }
+  @media (max-width: 860px) { .sheet-main { grid-template-columns: 1fr; } }
+
+  .hero {
+    min-height: 460px; display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .hero::before {
+    content: ""; position: absolute; width: 74%; aspect-ratio: 1; border-radius: 50%;
+    border: 1px solid rgba(76, 141, 255, .20);
+    box-shadow: 0 0 0 16px rgba(76, 141, 255, .05), inset 0 0 0 34px rgba(76, 141, 255, .04);
+  }
+  .hero img {
+    position: relative; max-width: 100%; max-height: 640px; object-fit: contain;
+    background: #f4f6fa; border-radius: 8px; padding: 6px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .35);
+  }
+  .hero img[hidden] { display: none; }
+  .hero-empty { position: relative; color: var(--muted); font-size: 13px; border: 1px dashed var(--line); border-radius: 8px; padding: 28px 18px; text-align: center; background: var(--panel-2); }
+
+  .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .box { border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); padding: 10px 12px 12px; position: relative; }
+  .box-title { font-size: 12.5px; color: #b9c3d3; letter-spacing: 1px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .box-title::before { content: "◆"; font-size: 8px; color: var(--accent); }
+
+  .views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .view { text-align: center; }
+  .tv {
+    height: 210px; border-radius: 5px;
+    background: #f4f6fa no-repeat center / cover;
+    background-image: var(--turn);
+    background-size: 300% 100%;
+    background-position: 0% 50%;
+    border: 1px solid var(--line);
+  }
+  .view:nth-child(2) .tv { background-position: 50% 50%; }
+  .view:nth-child(3) .tv { background-position: 100% 50%; }
+  .view .view-name { display: block; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+  .quote { text-align: center; color: var(--muted); font-size: 12px; margin-top: 6px; font-style: italic; }
+
+  .mid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 12px; }
+  @media (max-width: 720px) { .mid { grid-template-columns: 1fr; } }
+  .breaks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .break-card { min-width: 0; }
+  .crop {
+    aspect-ratio: 1.35; border-radius: 5px;
+    border: 1px solid var(--line);
+    background-color: #f4f6fa;
+    background-image: var(--hero);
+    background-repeat: no-repeat;
+    background-size: 300% 300%;
+  }
+  .crop.c0 { background-position: 50% 0%; }
+  .crop.c1 { background-position: 50% 27%; }
+  .crop.c2 { background-position: 50% 40%; }
+  .crop.c3 { background-position: 22% 36%; }
+  .crop.c4 { background-position: 50% 67%; }
+  .crop.c5 { background-position: 50% 98%; }
+  .part-label { font-size: 11px; color: var(--muted); margin-top: 4px; text-align: center; outline: none; min-height: 15px; }
+  .part-label:focus { background: rgba(76, 141, 255, .18); border-radius: 3px; }
+
+  .palette { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .swatch { text-align: center; font-size: 10.5px; color: var(--muted); min-width: 0; }
+  .swatch i { display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .20); box-shadow: inset 0 0 0 3px rgba(255,255,255,.20); margin-bottom: 4px; }
+  .swatch span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .weapon { min-height: 38px; font-size: 12px; color: #cfd6e2; line-height: 1.45; }
+  .mini-meta { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 11.5px; color: var(--muted); }
+  .mini-meta b { color: var(--text); font-weight: 500; }
+
+  .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+  .profile-grid > div:last-child { grid-column: 1 / -1; }
+  .profile-grid span { display: block; font-size: 11px; color: var(--muted); letter-spacing: 1px; margin-bottom: 2px; }
+  .profile-grid p { margin: 0; font-size: 12px; line-height: 1.5; color: #cfd6e2; word-break: break-word; }
+
+  @media print {
+    .topbar, .side, .preview-head { display: none !important; }
+    .wrap2 { max-width: none; padding: 0; }
+    .page { display: block; }
+    .sheet { box-shadow: none; border: none; border-radius: 0; }
+    body { background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/">← 工具台</a>
+  <h1>角色卡</h1>
+  <span class="pill">固定链路：读图反推 → 三视图 → 角色设定图</span>
+  <div class="spacer"></div>
+  <span class="pill" id="libstats">库：—</span>
+  <span class="pill" id="health"><span class="dot"></span> 检查中…</span>
+</div>
+
+<div class="wrap2">
+  <div class="page">
+    <aside class="side">
+      <section class="cardp">
+        <h2><span class="num">1</span>读图反推 <span class="status" id="s1st">等待上传</span></h2>
+        <div class="drop" id="drop">
+          <b>拖入 1 张角色立绘，或点击选择</b>
+          <span>上传后自动跑标签 + 描述（Qwen3-VL 4B / 8B），并同步进标签库 / 描述库</span>
+        </div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <div class="src-row" id="srcRow" hidden>
+          <img id="srcThumb" alt="">
+          <div class="meta"><b id="srcName">—</b><span id="srcJobs">—</span></div>
+          <button class="btn" id="repick" style="margin-left:auto;padding:4px 9px;font-size:12px;">换图</button>
+        </div>
+        <label class="fl">标签（英文 tag 串，可直接改）
+          <textarea id="tagText" rows="3" placeholder="反推完成后出现在这里"></textarea>
+        </label>
+        <label class="fl">描述（英文整句，可直接改）
+          <textarea id="descText" rows="4" placeholder="反推完成后出现在这里"></textarea>
+        </label>
+        <div class="row">
+          <button class="btn primary" id="run1">开始反推（自动同步）</button>
+          <span class="hint" id="s1hint"></span>
+        </div>
+      </section>
+
+      <section class="cardp">
+        <h2><span class="num">2</span>文生三视图 <span class="status" id="s2st">等待第 1 步</span></h2>
+        <div class="seg" id="promptSrc">
+          <button type="button" data-src="describe" class="on">用描述</button>
+          <button type="button" data-src="tag">用标签</button>
+          <button type="button" data-src="both">描述 + 标签</button>
+        </div>
+        <textarea id="turnPrompt" rows="4" placeholder="第 1 步完成后自动填入角色描述；可修改后再出图"></textarea>
+        <div class="hint-line">固定规格：Qwen-Image 2.1 · 1536×640 · 正 / 侧 / 背 · 约 15s（复用文生图 turnaround 规格）</div>
+        <div class="row">
+          <button class="btn primary" id="run2">生成三视图</button>
+          <span class="hint" id="s2hint"></span>
+        </div>
+        <img class="turn-preview" id="turnPreview" hidden alt="三视图">
+      </section>
+
+      <section class="cardp">
+        <h2><span class="num">3</span>人物角色卡 <span class="status" id="s3st">等待第 1 步</span></h2>
+        <div class="hint-line">第 3 步先做原型：Qwen3-VL 读原图补设定字段 + 自动抽配色，版式按「角色设定图」排（立绘 + 三视图 + 服饰拆解 + 配色卡 + 设定文字）。</div>
+        <div class="row">
+          <button class="btn primary" id="run3">读图补设定</button>
+          <button class="btn" id="saveCard">保存角色卡</button>
+          <button class="btn" id="printCard">导出 PDF</button>
+        </div>
+        <div class="hint-line" id="s3hint"></div>
+
+        <details class="editor" open>
+          <summary>设定字段（改动实时反映到右侧卡片）</summary>
+          <div class="field-grid" id="fieldGrid"></div>
+          <div class="hint-line">服饰拆解 6 格标签</div>
+          <div class="parts-grid" id="partsGrid"></div>
+        </details>
+      </section>
+    </aside>
+
+    <main class="preview-wrap">
+      <div class="preview-head">
+        <div>
+          <h2>角色设定图预览</h2>
+          <p class="hint">布局参考设定图（立绘 + 三视图 + 服饰拆解 + 配色卡 + 设定文字），沿用工具台深色主题</p>
+        </div>
+        <span class="pill" id="cardMeta">未保存</span>
+      </div>
+
+      <div class="sheet" id="sheet">
+        <header class="sheet-head">
+          <div class="sheet-title">角色设定</div>
+          <div class="sheet-rule"></div>
+          <div class="head-chips">
+            <span><i>◈</i><span id="shWorld">星陨灵墟</span></span>
+            <span><i>✦</i><span id="shClass">职业</span></span>
+            <span><i>❄</i><span id="shElement">属性</span></span>
+          </div>
+          <div class="head-name" id="shName">未命名角色</div>
+        </header>
+
+        <div class="sheet-main">
+          <div class="hero">
+            <div class="hero-empty" id="heroEmpty">上传角色立绘后显示<br>（16:9 设定图左侧主立绘）</div>
+            <img id="shHero" hidden alt="角色立绘">
+          </div>
+
+          <div class="right">
+            <section class="box">
+              <div class="box-title">正视图</div>
+              <div class="views">
+                <div class="view"><div class="tv" id="tv1"></div><span class="view-name">正面</span></div>
+                <div class="view"><div class="tv" id="tv2"></div><span class="view-name">侧面</span></div>
+                <div class="view"><div class="tv" id="tv3"></div><span class="view-name">背面</span></div>
+              </div>
+              <div class="quote" id="shQuote">「第 2 步生成三视图后显示在这里」</div>
+            </section>
+
+            <div class="mid">
+              <section class="box">
+                <div class="box-title">服饰拆解</div>
+                <div class="breaks" id="breaks"></div>
+              </section>
+
+              <section class="box">
+                <div class="box-title">配色卡</div>
+                <div class="palette" id="shPalette"></div>
+                <div class="box-title" style="margin-top:12px;">武器 / 道具</div>
+                <div class="weapon" id="shWeapon">—</div>
+                <div class="mini-meta">身份 / 体态：<b id="shGender">—</b></div>
+              </section>
+            </div>
+
+            <section class="box">
+              <div class="box-title">设定档案</div>
+              <div class="profile-grid">
+                <div><span>外观</span><p id="shAppearance">—</p></div>
+                <div><span>服装</span><p id="shOutfit">—</p></div>
+                <div><span>性格</span><p id="shPersonality">—</p></div>
+                <div><span>背景</span><p id="shBackground">—</p></div>
+                <div><span>能力</span><p id="shAbilities">—</p></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/static/character/app.js"></script>
+</body>
+</html>

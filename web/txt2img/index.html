@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>文生图 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .layout { display: grid; grid-template-columns: 392px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .card + .card { margin-top: 14px; }
+  .card h2 {
+    font-size: 13px; margin: 0 0 12px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .hint { font-weight: 400; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tab {
+    flex: 1; text-align: center; padding: 7px 10px; font-size: 12.5px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel-2); color: var(--muted); cursor: pointer;
+  }
+  .tab.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+
+  .search { width: 100%; margin-bottom: 8px; }
+  input[type="text"].search {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit;
+  }
+
+  .lib { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .lib-row {
+    display: flex; gap: 8px; align-items: baseline;
+    padding: 6px 10px; font-size: 12.5px; cursor: pointer;
+    border-bottom: 1px solid rgba(47, 52, 61, .6);
+  }
+  .lib-row:last-child { border-bottom: none; }
+  .lib-row:hover { background: var(--panel-2); }
+  .lib-row.on { background: rgba(76, 141, 255, .14); }
+  .lib-row .t { flex: 1; word-break: break-word; }
+  .lib-row .n { color: var(--muted); font-size: 11.5px; flex: none; }
+  .lib-row.desc .t { line-height: 1.45; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 8px; border-radius: 999px; font-size: 12px;
+    background: var(--panel-2); border: 1px solid var(--line);
+  }
+  .chip b { color: var(--accent); font-weight: 600; font-size: 11px; }
+  .chip span { cursor: pointer; color: var(--muted); }
+  .chip span:hover { color: var(--err); }
+
+  .preview {
+    width: 100%; min-height: 84px; margin-top: 10px;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-size: 12.5px; line-height: 1.5;
+    resize: vertical;
+  }
+
+  .params { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > .lab { font-size: 12px; color: var(--text); }
+  .field > .note {
+    font-size: 11px; color: var(--muted); line-height: 1.4;
+    overflow: hidden; text-overflow: ellipsis; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .field select, .field input { width: 100%; }
+
+  .actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .actions .spacer { flex: 1; }
+
+  .res {
+    display: grid; grid-template-columns: 260px 1fr; gap: 14px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 12px; margin-bottom: 12px;
+  }
+  .res .pic {
+    width: 260px; background: #0f1114; border: 1px solid var(--line);
+    border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  .res .pic img { width: 100%; height: auto; display: block; cursor: zoom-in; }
+  /* 透明底素材：用棋盘格衬底，才看得出哪块是真透明 */
+  .res .pic.alpha {
+    background-color: #3a3f48;
+    background-image:
+      linear-gradient(45deg, #262a31 25%, transparent 25%, transparent 75%, #262a31 75%),
+      linear-gradient(45deg, #262a31 25%, transparent 25%, transparent 75%, #262a31 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 8px 8px;
+  }
+  .res .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .res .code { color: var(--accent); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .res .txt { margin: 8px 0 0; font-size: 12.5px; line-height: 1.55; color: #cfd4dd; word-break: break-word; }
+  .res .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .res .acts .btn { padding: 5px 10px; font-size: 12px; }
+
+  .st { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line); }
+  .st.running { color: var(--accent); border-color: var(--accent); }
+  .st.done { color: var(--ok); border-color: var(--ok); }
+  .st.error { color: var(--err); border-color: var(--err); }
+
+  .empty { color: var(--muted); text-align: center; padding: 26px 0; }
+  .err-msg { color: var(--err); font-size: 12.5px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/">← 工具台</a>
+  <h1>文生图</h1>
+  <div class="spacer"></div>
+  <span class="pill" id="libstats">库：—</span>
+  <span class="pill" id="health"><span class="dot"></span> 检查中…</span>
+</div>
+
+<div class="wrap">
+  <div class="layout">
+    <!-- 左：提示词从库里来 -->
+    <div>
+      <div class="card">
+        <h2>提示词来源 <span class="hint" id="pickcount">还没选</span></h2>
+        <div class="tabs">
+          <div class="tab on" id="tabTags">从标签库</div>
+          <div class="tab" id="tabDesc">从描述库</div>
+        </div>
+        <input type="text" class="search" id="search" placeholder="搜标签…">
+        <div class="lib" id="lib"><div class="empty">加载中…</div></div>
+        <div class="chips" id="chips"></div>
+        <textarea class="preview" id="prompt" readonly placeholder="从上面挑内容，这里会自动拼成提示词"></textarea>
+        <div class="actions">
+          <button class="btn" id="clearPick">清空选择</button>
+          <div class="spacer"></div>
+          <span class="hint" id="promptLen">0 字符</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：参数 + 结果 -->
+    <div>
+      <div class="card">
+        <h2>参数 <span class="hint">每一项下面一行小字就是它的意思</span></h2>
+        <div class="params">
+          <div class="field" style="grid-column: 1 / -1;">
+            <div class="lab">出图规格</div>
+            <select id="preset"></select>
+            <div class="note" id="notePreset"></div>
+          </div>
+          <div class="field">
+            <div class="lab">模型</div>
+            <select id="model"></select>
+            <div class="note" id="noteModel"></div>
+          </div>
+          <div class="field">
+            <div class="lab">尺寸</div>
+            <select id="size"></select>
+            <div class="note" id="noteSize"></div>
+          </div>
+          <div class="field">
+            <div class="lab">放大</div>
+            <select id="upscale"></select>
+            <div class="note" id="noteUpscale"></div>
+          </div>
+          <div class="field">
+            <div class="lab">步数</div>
+            <input type="number" id="steps" min="4" max="60" step="1">
+            <div class="note" id="noteSteps"></div>
+          </div>
+          <div class="field">
+            <div class="lab">CFG</div>
+            <input type="number" id="cfg" min="1" max="12" step="0.5">
+            <div class="note" id="noteCfg"></div>
+          </div>
+          <div class="field" id="fieldGuidance" style="display:none">
+            <div class="lab">Guidance</div>
+            <input type="number" id="guidance" min="1" max="10" step="0.5" value="3.5">
+            <div class="note" id="noteGuidance"></div>
+          </div>
+          <div class="field">
+            <div class="lab">采样器</div>
+            <select id="sampler"></select>
+            <div class="note" id="noteSampler"></div>
+          </div>
+          <div class="field">
+            <div class="lab">调度器</div>
+            <select id="scheduler"></select>
+            <div class="note" id="noteScheduler"></div>
+          </div>
+          <div class="field">
+            <div class="lab">随机种子</div>
+            <input type="number" id="seed" value="-1" step="1">
+            <div class="note" id="noteSeed"></div>
+          </div>
+          <div class="field">
+            <div class="lab">张数</div>
+            <input type="number" id="count" value="1" min="1" max="8" step="1">
+            <div class="note" id="noteCount"></div>
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <div class="lab">负面提示词</div>
+            <textarea id="negative" rows="2"></textarea>
+            <div class="note" id="noteNegative"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="start">开始生成</button>
+          <span class="hint" id="status"></span>
+          <div class="spacer"></div>
+          <span class="hint" id="speed"></span>
+        </div>
+      </div>
+
+      <div class="card" style="background: transparent; border: none; padding: 0; margin-top: 16px;">
+        <div id="list"><div class="empty">还没有生成过图</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/txt2img/app.js"></script>
+</body>
+</html>

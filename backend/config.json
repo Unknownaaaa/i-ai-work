@@ -1,0 +1,918 @@
+{
+  "db": "data/iwork.db",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8800
+  },
+  "base_system": {
+    "root": "base-system",
+    "output": "output"
+  },
+  "glbview": {
+    "roots": [
+      { "name": "工作区模型库", "path": "data/models" },
+      { "name": "临时目录", "path": "临时目录" },
+      { "name": "底模系统输出", "path": "base-system/output" }
+    ]
+  },
+  "pmxview": {
+    "roots": [
+      { "name": "临时目录", "path": "临时目录" },
+      { "name": "工作区模型库", "path": "data/models" }
+    ],
+    "vmd_dir": "临时目录"
+  },
+  "comfy": {
+    "base_url": "http://127.0.0.1:8188",
+    "timeout_seconds": 900,
+    "clip_type": "stable_diffusion",
+    "autostart": true,
+    "idle_free": {
+      "enabled": true,
+      "after_seconds": 30,
+      "check_seconds": 5,
+      "unload_models": true,
+      "free_memory": true
+    },
+    "launcher": {
+      "comfy_root": "",
+      "port": 8188,
+      "listen": "127.0.0.1",
+      "output_dir": "data/comfy-output",
+      "log": "backend/logs/comfy-boot.log",
+      "startup_wait_seconds": 180
+    }
+  },
+  "interrogate": {
+    "model_order": [
+      "qwen3vl_8b_w4a8.safetensors",
+      "qwen3vl_4b_fp8_scaled.safetensors",
+      "qwen3vl_4b_int8_convrot.safetensors"
+    ],
+    "model_labels": {
+      "qwen3vl_8b_w4a8.safetensors": "Qwen3-VL 8B · 细节多（约 10s/张）",
+      "qwen3vl_4b_fp8_scaled.safetensors": "Qwen3-VL 4B · 快（约 4s/张）",
+      "qwen3vl_4b_int8_convrot.safetensors": "Qwen3-VL 4B int8"
+    },
+    "default_model": "qwen3vl_4b_fp8_scaled.safetensors",
+    "recommended": {
+      "tag": "qwen3vl_4b_fp8_scaled.safetensors",
+      "describe": "qwen3vl_8b_w4a8.safetensors"
+    },
+    "default_mode": "tag",
+    "max_length": 512
+  },
+  "txt2img": {
+    "default_model": "anima-turbo-v1.2b.safetensors",
+    "presets": [
+      {
+        "id": "plain",
+        "label": "常规单图",
+        "note": "一张图，正常出。提示词就是你在左边挑的内容，不做任何改写。"
+      },
+      {
+        "id": "turnaround",
+        "label": "角色三视图（正 / 侧 / 背）",
+        "note": "同一角色正面、侧面、背面从左到右排在一张横图上，固定 1536×640。左边挑的标签当作角色描述（发型、眼睛、服装）。三视图对指令遵循要求高，目前只有 Qwen-Image 2.1 能稳定三栏不跑偏。",
+        "models": ["qwen_image_2.1_turbo_int8_convrot.safetensors"],
+        "sizes": [{ "w": 1536, "h": 640, "label": "12:5 横 · 三栏（推荐）" }],
+        "prompt_prefix": "orthographic character turnaround sheet, three full body views in one row, front view, side profile, back view, same scale, feet aligned on one baseline, no perspective, neutral gray background, anime style,",
+        "prompt_suffix": "standing straight, arms slightly away from torso, full body, no text, no labels",
+        "negative_extra": "perspective, multiple angles overlapping, extra views, text, watermark, labels"
+      },
+      {
+        "id": "alpha",
+        "label": "透明底素材（RGBA）",
+        "note": "直接出带透明通道的 PNG，边缘干净，可以叠到别的图上。只有 Qwen-Image 2.1 原生支持；出来的图请存成 PNG，转 JPG 会把透明通道压掉。",
+        "models": ["qwen_image_2.1_turbo_int8_convrot.safetensors"],
+        "prompt_prefix": "transparent background, RGBA transparent background, isolated foreground subject, no background, no floor, no shadow,",
+        "prompt_suffix": "clean cutout edges, full body",
+        "negative_extra": "background, scenery, floor, shadow, gradient background, frame"
+      },
+      {
+        "id": "alpha_flux3",
+        "label": "透明底 · FLUX3 原生（真 RGBA）",
+        "note": "模型自己预测透明通道，不靠提示词硬要：挂透明 LoRA + 专用 RGBA VAE 解码，主体 alpha 打到 250 以上、背景干净归零，发丝和薄纱能透。只有 FLUX3 Klein 支持；不能叠放大（超分会冲掉 alpha）。提示词不用写 transparent background，写 simple background 就很稳。",
+        "models": ["flux3-image-klein-int8-convrot.safetensors"],
+        "rgba": true
+      }
+    ],
+    "upscalers": [
+      { "id": "none", "label": "不放大（原尺寸）", "note": "直接出模型自己那张图。" },
+      { "id": "x2", "label": "2× 超分（长边 2048）", "model": "4x-UltraSharp.pth", "target": 2048,
+        "note": "先用 4× 超分模型放大再缩回长边 2048，细节比直接出 2K 干净、也快十几倍。1024 出图约多花 15s。" }
+    ],
+    "common_negative": "lowres, bad anatomy, bad hands, missing fingers, extra digit, worst quality, low quality, jpeg artifacts, watermark, signature, text, username",
+    "max_count": 8,
+    "param_notes": {
+      "model": "用哪个权重出图。不同家族的默认参数不一样，换模型时尺寸、步数、采样器会自动跟着换一遍。",
+      "size": "尺寸。只能从该模型训练过的比例里挑；乱填比例会出多头、多手、人体拉长。",
+      "steps": "采样步数。turbo/蒸馏模型 6–8 步就够，再加只是更慢；普通模型 20–28 步。换模型会自动带出推荐值。",
+      "cfg": "提示词贴合强度。turbo 系固定 1（调高会糊成色块），普通模型 4–7 最稳：太高锐化过度、色块，太低跑题。",
+      "guidance": "只有 FLUX 系用得上：控制提示词贴合度，默认 3.5。其他模型不显示这项。",
+      "sampler": "采样算法。dpmpp_2m 速度和质量兼顾；带 sde 的细节更多但更慢；ancestral 每步加噪，同 seed 也会变。turbo 系固定 euler。",
+      "scheduler": "噪声调度曲线。karras 在 SDXL 系上最稳；turbo/蒸馏系用 simple。换模型会自动切。",
+      "seed": "随机种子。固定后用同样提示词和参数能复现同一张；-1 表示每张随机。",
+      "count": "一次出几张。串行跑，每张单独一条任务记录（8G 显存不并发）。",
+      "negative": "负面提示词，写不想出现的东西。默认用动漫通用负面词，一般不用动。",
+      "upscale": "出图后再超分一遍。2× 档是先用 4× 超分模型放大、再缩回长边 2048，比让模型直接出 2K 快十几倍。透明底素材不能放大（会把透明通道冲掉）。",
+      "prompt": "正向提示词。这里不用手填——从下面「标签库」或「描述库」里挑，挑出来的内容就是提示词。"
+    },
+    "samplers": [
+      { "id": "dpmpp_2m", "label": "dpmpp_2m（推荐，快且稳）" },
+      { "id": "dpmpp_2m_sde", "label": "dpmpp_2m_sde（细节更多，慢一些）" },
+      { "id": "dpmpp_sde", "label": "dpmpp_sde（细节多，随机性大）" },
+      { "id": "euler", "label": "euler（朴素，可复现）" },
+      { "id": "euler_ancestral", "label": "euler_ancestral（更活跃，同 seed 也会变）" },
+      { "id": "uni_pc", "label": "uni_pc（少步数也能出形）" }
+    ],
+    "schedulers": [
+      { "id": "karras", "label": "karras（推荐）" },
+      { "id": "simple", "label": "simple" },
+      { "id": "exponential", "label": "exponential" },
+      { "id": "beta", "label": "beta" },
+      { "id": "ddim_uniform", "label": "ddim_uniform" }
+    ],
+    "models": [
+      {
+        "id": "anima-turbo-v1.2b.safetensors",
+        "label": "Anima Turbo 1.2b · 动漫 8 步（约 9s/张 1024）",
+        "recommend": 1,
+        "tier": "speed",
+        "loader": "diffusion",
+        "family": "anima",
+        "clip": "qwen_3_06b_base.safetensors",
+        "clip_type": "wan",
+        "vae": "qwen_image_vae.safetensors",
+        "weight_dtype": "default",
+        "guidance": 0.0,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [4, 40], "cfg": [1.0, 7.0] },
+        "measured": "1024×1024/8步 9.5s，显存余 2.8G",
+        "note": "动漫 turbo，8 步就成型，本机性价比最高的一档。CFG 固定 1，调高反而糊。"
+      },
+      {
+        "id": "anima-aesthetic-v1.1.safetensors",
+        "label": "Anima Aesthetic 1.1 · 动漫 25 步（约 47s/张 1024）",
+        "loader": "diffusion",
+        "family": "anima",
+        "clip": "qwen_3_06b_base.safetensors",
+        "clip_type": "wan",
+        "vae": "qwen_image_vae.safetensors",
+        "weight_dtype": "default",
+        "guidance": 0.0,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 25, "cfg": 3.5, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [10, 40], "cfg": [1.0, 7.0] },
+        "measured": "1024×1024/25步 47.4s，显存余 3.0G",
+        "note": "在 anima 基座上做了审美微调，画风更统一、更耐看；代价是 25 步、40 秒以上。"
+      },
+      {
+        "id": "anima-base-v1.0.safetensors",
+        "label": "Anima Base 1.0 · 动漫 25 步（约 44s/张 1024）",
+        "loader": "diffusion",
+        "family": "anima",
+        "clip": "qwen_3_06b_base.safetensors",
+        "clip_type": "wan",
+        "vae": "qwen_image_vae.safetensors",
+        "weight_dtype": "default",
+        "guidance": 0.0,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 25, "cfg": 3.5, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [10, 40], "cfg": [1.0, 7.0] },
+        "measured": "1024×1024/25步 43.6s，显存余 2.8G",
+        "note": "anima 的原始基座，没有审美微调；能做更多风格变化，但出图稳定性不如 aesthetic。"
+      },
+      {
+        "id": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+        "label": "Qwen-Image 2.1 Turbo · 8 步（约 24s/张 1024，细节最强）",
+        "recommend": 1,
+        "tier": "quality",
+        "loader": "diffusion",
+        "family": "qwen",
+        "clip": "qwen3vl_8b_w4a8.safetensors",
+        "clip_type": "qwen_image",
+        "vae": "qwen_image_2.1_vae_bf16.safetensors",
+        "weight_dtype": "default",
+        "guidance": 0.0,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [4, 30], "cfg": [1.0, 5.0] },
+        "measured": "1024×1024/8步 23.9s，显存余 2.6G",
+        "note": "目前本机细节最好的一档：蕾丝、蝴蝶结、饰品质感都能出；8 步就够。要最高画质优先选它。"
+      },
+      {
+        "id": "z_image_turbo_int8_convrot.safetensors",
+        "label": "Z-Image Turbo · 8 步（约 14s/张 1024，偏写实）",
+        "loader": "diffusion",
+        "family": "zimage",
+        "clip": "qwen_3_4b-fp8.safetensors",
+        "clip_type": "lumina2",
+        "vae": "ae.safetensors",
+        "weight_dtype": "default",
+        "guidance": 0.0,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [4, 30], "cfg": [1.0, 5.0] },
+        "measured": "1024×1024/8步 13.5s，显存余 2.8G",
+        "note": "偏写实、光影干净的风格，和 anima 的二次元线条不一样；做写实向素材选它。"
+      },
+      {
+        "id": "z-anime-distill-8step-fp8.safetensors",
+        "label": "Z-Anime Distill · 8 步（约 28s/张 1024）",
+        "loader": "diffusion",
+        "family": "zimage",
+        "clip": "qwen_3_4b-fp8.safetensors",
+        "clip_type": "lumina2",
+        "vae": "ae.safetensors",
+        "weight_dtype": "default",
+        "guidance": 0.0,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [4, 30], "cfg": [1.0, 5.0] },
+        "measured": "1024×1024/8步 27.6s，显存余 3.0G",
+        "note": "二次元向的 z 系蒸馏模型，柔光、布料质感好；同样 8 步，比 z-image-turbo 慢一倍。"
+      },
+      {
+        "id": "flux3-image-klein-int8-convrot.safetensors",
+        "label": "FLUX3 Klein · 6 步（约 10s/张 1024，快且写实）",
+        "loader": "diffusion",
+        "family": "flux",
+        "clip": "qwen3vl_4b_fp8_scaled.safetensors",
+        "clip_type": "flux3",
+        "vae": "flux2-vae.safetensors",
+        "weight_dtype": "default",
+        "guidance": 3.5,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 6, "cfg": 1.0, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [4, 20], "cfg": [1.0, 2.0] },
+        "rgba": {
+          "lora": "flux3_klein_transparent_lora.safetensors",
+          "strength": 1.0,
+          "vae": "flux3_ultra_rgba_vae.safetensors"
+        },
+        "measured": "1024×1024/6步 10.2s，显存余 1.3G；透明底同参数 15.0s（真 RGBA）",
+        "note": "6 步出图，本机第二快；理解提示词准。它多一个 guidance 参数（默认 3.5），控制贴合度，别调太猛。"
+      },
+      {
+        "id": "krea2_turbo_int8_convrot.safetensors",
+        "label": "Krea2 Turbo · 8 步（约 37s/张 1024）",
+        "loader": "diffusion",
+        "family": "krea",
+        "clip": "qwen3vl_4b_fp8_scaled.safetensors",
+        "clip_type": "krea2",
+        "vae": "qwen_image_vae.safetensors",
+        "weight_dtype": "default",
+        "guidance": 0.0,
+        "sizes": [
+          { "w": 1024, "h": 1024, "label": "1:1 方图（推荐）" },
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 1024, "h": 1024 },
+        "defaults": { "steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [4, 30], "cfg": [1.0, 5.0] },
+        "measured": "1024×1024/8步 36.6s，显存余 2.6G",
+        "note": "12.5G 的大模型，加载慢但质感稳；同族里最接近插画稿的一档。"
+      },
+      {
+        "id": "animagine-xl-4.0-opt.safetensors",
+        "label": "Animagine XL 4.0 · SDXL 动漫（约 22s/张 832×1216）",
+        "loader": "checkpoint",
+        "family": "sdxl",
+        "sizes": [
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘（推荐）" },
+          { "w": 1024, "h": 1024, "label": "1:1 方图" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 832, "h": 1216 },
+        "defaults": {
+          "steps": 28,
+          "cfg": 5.0,
+          "sampler": "dpmpp_2m",
+          "scheduler": "karras"
+        },
+        "limits": {
+          "steps": [4, 60],
+          "cfg": [1.0, 12.0]
+        },
+        "measured": "832×1216/28步 21.6s、1024×1024/28步 24.6s、512×768/20步 6.5s，显存余 2–3.4G，不 OOM",
+        "note": "SDXL 动漫底模，全身立绘、服饰细节是强项；尺寸限制在 SDXL 训练过的比例内。"
+      },
+      {
+        "id": "sd_xl_base_1.0.safetensors",
+        "label": "SDXL Base 1.0 · 官方底模（约 24s/张 832×1216，偏写实）",
+        "loader": "checkpoint",
+        "family": "sdxl",
+        "sizes": [
+          { "w": 832, "h": 1216, "label": "2:3 竖 · 立绘（推荐）" },
+          { "w": 1024, "h": 1024, "label": "1:1 方图" },
+          { "w": 1216, "h": 832, "label": "3:2 横" },
+          { "w": 896, "h": 1152, "label": "3:4 竖" },
+          { "w": 1152, "h": 896, "label": "4:3 横" },
+          { "w": 768, "h": 1344, "label": "9:16 手机竖屏" },
+          { "w": 1344, "h": 768, "label": "16:9 宽屏" }
+        ],
+        "default_size": { "w": 832, "h": 1216 },
+        "defaults": { "steps": 25, "cfg": 7.0, "sampler": "dpmpp_2m", "scheduler": "karras" },
+        "limits": { "steps": [4, 60], "cfg": [1.0, 12.0] },
+        "measured": "832×1216/25步 24.1s，显存余 3.2G",
+        "note": "SDXL 官方原版，不加料；写实、通用，但没做过动漫风格化，二次元脸需要提示词硬拉。"
+      },
+      {
+        "id": "meinamix_v12Final.safetensors",
+        "label": "MeinaMix v12 · SD1.5 动漫（约 6s/张 512×768，最快）",
+        "loader": "checkpoint",
+        "family": "sd15",
+        "sizes": [
+          { "w": 512, "h": 768, "label": "2:3 竖 · 立绘（推荐）" },
+          { "w": 512, "h": 512, "label": "1:1 方图" },
+          { "w": 768, "h": 512, "label": "3:2 横" },
+          { "w": 640, "h": 896, "label": "5:7 竖" },
+          { "w": 896, "h": 640, "label": "7:5 横" }
+        ],
+        "default_size": { "w": 512, "h": 768 },
+        "defaults": { "steps": 20, "cfg": 7.0, "sampler": "dpmpp_2m", "scheduler": "karras" },
+        "limits": { "steps": [4, 50], "cfg": [1.0, 12.0] },
+        "measured": "512×768/20步 6.0s，显存余 4.8G（最省显存）",
+        "note": "SD1.5 老底模，6 秒一张、显存最省；分辨率只到 512 档，做大图会糊，适合快速试提示词。"
+      }
+    ]
+  },
+  "img2img": {
+    "default_model": "flux3-image-klein-int8-convrot.safetensors",
+    "max_upload_mb": 30,
+    "max_images": 3,
+    "suggest": {
+      "model": "qwen3vl_4b_fp8_scaled.safetensors",
+      "clip_type": "stable_diffusion",
+      "max_length": 768,
+      "count": 4,
+      "note": "复用反推链路（CLIPLoader + TextGenerateV2）出编辑指令候选；模型只在本机跑，不联网"
+    },
+    "edit_types": [
+      {
+        "id": "bg",
+        "label": "换背景",
+        "need_images": 1,
+        "rule": "Describe the new setting and its lighting so the subject fits into it. Name the subject that must stay unchanged.",
+        "seeds": [
+          "Replace the background with a warm cozy home environment.",
+          "a professional high end product shot of this bottle in a pile of fresh wet strawberries on white background, studio lighting"
+        ]
+      },
+      {
+        "id": "style",
+        "label": "换画风",
+        "need_images": 1,
+        "rule": "Name the target style or medium, and say what must keep its shape and layout.",
+        "seeds": [
+          "Turn the image into an oil painting with thick, textured brushstrokes",
+          "Transform this illustration into a fully realistic photo, natural lighting, real materials, keep the proportions and layout exactly as in the illustration"
+        ]
+      },
+      {
+        "id": "object",
+        "label": "加/删/换物件",
+        "need_images": 1,
+        "rule": "Name exactly one target that only one thing in the image matches. Say what changes into what. List what must stay.",
+        "seeds": [
+          "Remove all of the sprinkles while keeping the rest of the image unchanged",
+          "Replace the flower with a slice of lemon",
+          "Add small goblins climbing the right wall of the gorge"
+        ]
+      },
+      {
+        "id": "color",
+        "label": "换颜色/材质",
+        "need_images": 1,
+        "rule": "Give the target color as a hex code. Name the details that must keep their color and texture.",
+        "seeds": [
+          "Change the color of the shirt to #e01075, keeping the print and the fabric folds unchanged",
+          "Change the color of the lace wedding dress to sky blue (light blue, #87CEEB), while keeping all lace embroidery details white and fully visible",
+          "Make the butterfly out of shiny silver metal, keep its wing geometry and the background"
+        ]
+      },
+      {
+        "id": "light",
+        "label": "光照/天气/季节",
+        "need_images": 1,
+        "rule": "Name the new light, weather or season plainly, and say the scene itself stays the same.",
+        "seeds": [
+          "Change it to Night",
+          "Change this to Winter",
+          "Fix the lighting and make the entire scene appear in warm autumn colors with sunlight"
+        ]
+      },
+      {
+        "id": "text",
+        "label": "改文字",
+        "need_images": 1,
+        "rule": "Quote the exact new words. Say where they go and in what style, and keep the original sign or surface unchanged.",
+        "seeds": [
+          "Change the text to Flux.2",
+          "Rewrite the wording on the neon sign to the exact text \"Open late\". Keep the sign's placement, glow color, perspective and the surrounding scene unchanged"
+        ]
+      },
+      {
+        "id": "outfit",
+        "label": "换装/加配饰",
+        "need_images": 1,
+        "rule": "Name the garment and its color (hex for new items). Say to keep the pose and the identity of the person.",
+        "seeds": [
+          "Add a short fluffy jacket on her colored #778899, and a hat in the same fluffy style, colored #98AFC7. Keep her pose",
+          "Change her outfit to a bold fuchsia pink dress, keep her face, hairstyle, pose and the background unchanged"
+        ]
+      },
+      {
+        "id": "pose",
+        "label": "改姿态/表情",
+        "need_images": 1,
+        "rule": "State the target pose or expression and name the identity features that must stay (face, hair, clothing, lighting).",
+        "seeds": [
+          "The woman is now looking at the camera",
+          "Make her smile, keep her face, hair, clothing and the rest of the scene unchanged",
+          "Change the pose to a model-style pose, keep her face and outfit identical"
+        ]
+      },
+      {
+        "id": "multi_object",
+        "label": "物件搬进主图",
+        "need_images": 2,
+        "rule": "Say which image supplies the object and which supplies the scene, then how the object should adapt (lighting, scale, contact).",
+        "seeds": [
+          "Replace the cartridge from image 1 with the van in image 2, adjust the lighting on the van to integrate well within image 1",
+          "Take the animal from image 2 and place it naturally inside the bathtub from image 1, fill the tub with water and bubbles"
+        ]
+      },
+      {
+        "id": "multi_outfit",
+        "label": "换装（来自另一张）",
+        "need_images": 2,
+        "rule": "Name the person in image 1 and the garment in image 2. Say what keeps identical (face, hair, pose, background).",
+        "seeds": [
+          "Dress the girl from image 1 in the sundress from image 2, keep her face, hairstyle and pose unchanged",
+          "Put the hat from image 2 on the person's head in image 1, keep the lighting and the background unchanged"
+        ]
+      },
+      {
+        "id": "multi_pattern",
+        "label": "图案/材质贴到主图",
+        "need_images": 2,
+        "rule": "Say the pattern or texture comes from image 2 and must follow the surface of the named object in image 1. List the geometry that stays.",
+        "seeds": [
+          "Apply the exact colors and repeating pattern from image 2 to the glazed surface of the plate in image 1. Keep the plate's shape, rim, position, camera angle, table and lighting unchanged"
+        ]
+      },
+      {
+        "id": "multi_style",
+        "label": "用图 2 的风格重做",
+        "need_images": 2,
+        "rule": "Name which image provides the style and what in image 1 must keep its shape and layout.",
+        "seeds": [
+          "Turn image 1 into the style of image 2, keeping the main subject's shape, pose and layout"
+        ]
+      },
+      {
+        "id": "multi_logo",
+        "label": "Logo/品牌",
+        "need_images": 2,
+        "rule": "Say the logo comes from image 2 and how it is applied in image 1 (engraved, printed, embossed), plus what surface detail stays.",
+        "seeds": [
+          "Engrave the logo from image 2 into the tree trunk in image 1, keep the bark texture and the background"
+        ]
+      }
+    ],
+    "models": [
+      {
+        "id": "flux3-image-klein-int8-convrot.safetensors",
+        "label": "FLUX3 Klein · 指令编辑（8 步约 15s / 1024²）",
+        "recommend": 1,
+        "tier": "",
+        "loader": "diffusion",
+        "family": "flux3",
+        "clip": "qwen3vl_4b_fp8_scaled.safetensors",
+        "clip_type": "flux3",
+        "vae": "flux2-vae.safetensors",
+        "weight_dtype": "default",
+        "sizes": [
+          { "id": "keep", "label": "跟随原图尺寸（最长边 ≤ 2048）", "megapixels": 0,
+            "note": "参考图多大就出多大，构图、比例一比一保留。超过 2048 先等比缩下来再跑。" },
+          { "id": "1mp", "label": "1 百万像素（约 1024²）", "megapixels": 1.0,
+            "note": "按参考图比例压到 100 万像素。8 步约 15 秒，日常改图用这档。" },
+          { "id": "2mp", "label": "2 百万像素（约 1440²，约 70s）", "megapixels": 2.0,
+            "note": "要细节（脸、布料纹理）时用这档，8G 卡能跑但一张 70 秒左右。" }
+        ],
+        "default_size": "1mp",
+        "defaults": { "steps": 8, "sampler": "euler", "scheduler": "simple" },
+        "limits": { "steps": [4, 30] },
+        "measured": "1024²/8步 15.0s、16步 30.4s；2MP(1440²)/8步 72.1s；同参数重跑命中缓存 3.0s",
+        "note": "官方 distilled 编辑模型，cfg 固定 1、euler/simple。实测 8 步和 16 步肉眼无差，默认 8 步。指令写「改什么」而不是「画什么」：换颜色、加物件、换背景、改表情都准；一条指令改一件事最稳。"
+      }
+    ],
+    "samplers": [
+      { "id": "euler", "label": "euler（官方推荐，可复现）" },
+      { "id": "euler_ancestral", "label": "euler_ancestral（更活跃，同 seed 也会变）" },
+      { "id": "dpmpp_2m", "label": "dpmpp_2m（细节多，慢一些）" }
+    ],
+    "schedulers": [
+      { "id": "simple", "label": "simple（官方推荐）" },
+      { "id": "karras", "label": "karras" },
+      { "id": "beta", "label": "beta" }
+    ],
+    "param_notes": {
+      "source": "参考图，可以放 1–3 张。图 1 是主图，画布尺寸和构图以它为准；后面几张提供要换进来的物件或衣服。透明 PNG 会先合到白底再喂模型。",
+      "instruction": "指令，写「要改什么」而不是「画什么」。多图时必须点名哪样东西来自哪张：the girl from image 1 … the hat from image 2。一条指令改一件事最稳。",
+      "model": "用哪个编辑模型。不同模型的指令理解能力和速度差很多，换模型时步数、采样器会自动跟着换。",
+      "size": "输出尺寸。跟随原图最保真但大图慢；100 万像素是速度和细节的平衡点；200 万像素出细节但一张要 70 秒。",
+      "steps": "采样步数。FLUX3 Klein 是蒸馏模型，8 步就成型，加到 16 步肉眼几乎没变化、时间翻倍。",
+      "sampler": "采样算法。官方模板用 euler，可复现；换 dpmpp_2m 细节稍多但慢。",
+      "scheduler": "噪声调度曲线。官方模板用 simple。",
+      "seed": "随机种子。同参考图 + 同指令 + 同 seed 能复现同一张；-1 表示每次随机。"
+    }
+  },
+
+  "inpaint": {
+    "default_model": "meinamix_v12Final.safetensors",
+    "max_edge": 1280,
+    "models": [
+      {
+        "id": "meinamix_v12Final.safetensors",
+        "label": "MeinaMix v12 · 动漫（SD1.5，约 18s/1024²）",
+        "recommend": 1,
+        "tier": "speed",
+        "arch": "sd15",
+        "defaults": { "denoise": 0.7, "steps": 20, "cfg": 7.0, "sampler": "dpmpp_2m", "scheduler": "karras" },
+        "limits": { "denoise": [0.3, 1.0], "steps": [8, 40], "cfg": [1.0, 12.0] },
+        "measured": "1024²/20步 denoise 0.7：18.3s，denoise 0.5：19.4s",
+        "note": "本机唯一 SD1.5 动漫模型，也是唯一实测能靠蒙版只改一块的：涂哪儿改哪儿，其它地方像素级不动。denoise 0.7 是默认档，改色换配件够用；要大改结构往上调到 0.85。"
+      },
+      {
+        "id": "animagine-xl-4.0-opt.safetensors",
+        "label": "Animagine XL 4.0 · 动漫（SDXL，约 21–27s/1024²）",
+        "recommend": 1,
+        "tier": "quality",
+        "arch": "sdxl",
+        "defaults": { "denoise": 0.80, "steps": 25, "cfg": 6.0, "sampler": "dpmpp_2m", "scheduler": "karras" },
+        "limits": { "denoise": [0.5, 1.0], "steps": [10, 40], "cfg": [1.0, 12.0] },
+        "measured": "1024²/25步：denoise 0.7 半改（蝴蝶结半蓝半红）；0.75 暗红 / 0.80 亮红 / 0.90 亮红，干净（19–26s）；但同档不同种子差别大：UI 随机种子 0.85 把整件衬衫重画、0.80 领子被染红且袖子多出小蝴蝶结；峰值占 6.26G、最低空闲 0.59G",
+        "note": "细节档，SDXL 底模，材质和融合比 SD1.5 那档实。默认 denoise 0.80：实测能把选区改彻底（0.7 只会改一半）。但 SDXL 同档不同种子差别大，常把选区里其它东西一起改动（领子染红、袖子多出小蝴蝶结）；要稳还是用 SD1.5 档。显存吃紧（8G 跑完只剩约 0.6G），出图时别同时开别的吃显存程序。"
+      }
+    ],
+    "param_notes": {
+      "mask": "在图上涂抹要改的地方。涂得比目标稍大一圈更稳；一笔没涂会被后端拒掉。",
+      "prompt": "写「这块应该画成什么」，不是「把什么改成什么」。涂在胸口就写 a red bow；写 change the bow to red 会糊，因为被蒙住的原样模型自己也看不见。",
+      "denoise": "改动强度。0.5 只调颜色、不动形；0.7 能换配件换材质；0.85 以上等于把这块重画。",
+      "steps": "采样步数。SD1.5 20 步够用，超过 30 步收益很小。",
+      "cfg": "提示词影响力。7 是 SD1.5 常规档，调高更听话但画面更硬。",
+      "seed": "随机种子。同图 + 同蒙版 + 同参数能复现同一张。-1 每次随机。"
+    }
+  },
+  "outpaint": {
+    "default_model": "meinamix_v12Final.safetensors",
+    "max_edge": 1280,
+    "max_pad": 512,
+    "feathering": 40,
+    "models": [
+      {
+        "id": "meinamix_v12Final.safetensors",
+        "label": "MeinaMix v12 · 动漫（SD1.5，约 25s/1280×1024）",
+        "recommend": 1,
+        "tier": "speed",
+        "arch": "sd15",
+        "defaults": { "denoise": 1.0, "steps": 20, "cfg": 7.0, "sampler": "dpmpp_2m", "scheduler": "karras" },
+        "limits": { "steps": [8, 40], "cfg": [1.0, 12.0] },
+        "measured": "教室动漫图向右扩 256（1024²→1280×1024）：25.3s，最低空闲 4.55G；背景提示词下窗户课桌接上了，接缝处略糊、色调略偏",
+        "note": "默认档，快且显存余量足。扩出来的区域靠提示词定内容：写「要接出来的那块是什么」（classroom interior, wooden desks, big windows, no humans），别把原图里的人物写进来，否则会在空白处再画一个一模一样的人。接缝处会软一点。"
+      },
+      {
+        "id": "animagine-xl-4.0-opt.safetensors",
+        "label": "Animagine XL 4.0 · 动漫（SDXL，约 36–43s/1280×1024）",
+        "recommend": 1,
+        "tier": "quality",
+        "arch": "sdxl",
+        "defaults": { "denoise": 1.0, "steps": 25, "cfg": 6.0, "sampler": "dpmpp_2m", "scheduler": "karras" },
+        "limits": { "steps": [10, 40], "cfg": [1.0, 12.0] },
+        "measured": "教室动漫图向右扩 256（1024²→1280×1024）：36.1s（带人提示词 42.7s），最低空闲 0.69–0.82G；墙面板书、桌椅更实，接缝处桌沿仍能看到断开",
+        "note": "细节档，SDXL 底模，补出来的墙面、桌椅材质更实、结构更完整；显存吃紧（1280×1024 跑完只剩约 0.7G），出图时别同时开别的吃显存程序。"
+      }
+    ],
+    "param_notes": {
+      "prompt": "写「要接出来的那块是什么」（背景 / 环境），例如 classroom interior, wooden desks, big windows, curtains, afternoon sunlight, no humans。别把原图里的人物写进来，否则空白处会再画一个。空的出不了图。",
+      "directions": "往哪边扩、扩多少像素（每边 0–512，按 8 对齐）。四个方向可以同时扩；最终画布长边最多 1280，超了会先把原图等比缩小、各方向扩量同比例缩。",
+      "steps": "采样步数。扩出来的区域是从零生成的，步数太少结构会散；SD1.5 20 步、SDXL 25 步够用。",
+      "cfg": "提示词影响力。7 是 SD1.5 常规档，SDXL 用 6。",
+      "seed": "随机种子。同图 + 同方向 + 同提示词 + 同参数能复现同一张。-1 每次随机。"
+    }
+  },
+  "control": {
+    "default_model": "anima-turbo-v1.2b.safetensors",
+    "default_mode": "outline",
+    "canvas": 1024,
+    "models": [
+      {
+        "id": "anima-turbo-v1.2b.safetensors",
+        "label": "Anima Turbo 1.2b · 动漫 8 步（约 9–10s/张 1024）",
+        "recommend": 1,
+        "tier": "speed",
+        "loader": "diffusion",
+        "family": "anima",
+        "clip": "qwen_3_06b_base.safetensors",
+        "clip_type": "wan",
+        "vae": "qwen_image_vae.safetensors",
+        "weight_dtype": "default",
+        "defaults": {
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "limits": {
+          "steps": [
+            4,
+            40
+          ],
+          "cfg": [
+            1.0,
+            7.0
+          ]
+        },
+        "measured": "控制探针 1024²：轮廓 10.3s / 线稿 9.6s / 深度 12.5s / 姿态 9.1s，显存余 1.2–2.5G",
+        "note": "默认档：8 步出图、10 秒级。轮廓 / 线稿 / 深度用 LLLite 补丁，姿态用 Control Pose 适配器，实测都能挂上 turbo。"
+      },
+      {
+        "id": "anima-base-v1.0.safetensors",
+        "label": "Anima Base 1.0 · 动漫 25 步（约 44–50s/张 1024）",
+        "recommend": 1,
+        "tier": "quality",
+        "loader": "diffusion",
+        "family": "anima",
+        "clip": "qwen_3_06b_base.safetensors",
+        "clip_type": "wan",
+        "vae": "qwen_image_vae.safetensors",
+        "weight_dtype": "default",
+        "defaults": {
+          "steps": 25,
+          "cfg": 3.5,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "limits": {
+          "steps": [
+            10,
+            40
+          ],
+          "cfg": [
+            1.0,
+            7.0
+          ]
+        },
+        "measured": "姿态探针 1024²：50.3s，显存余 1.36G，姿态跟住",
+        "note": "细节档：25 步更稳，姿态适配器原生适配这一档；慢（50 秒左右）。"
+      },
+      {
+        "id": "anima-aesthetic-v1.1.safetensors",
+        "label": "Anima Aesthetic 1.1 · 动漫 25 步（约 47s/张 1024）",
+        "recommend": 0,
+        "tier": "",
+        "loader": "diffusion",
+        "family": "anima",
+        "clip": "qwen_3_06b_base.safetensors",
+        "clip_type": "wan",
+        "vae": "qwen_image_vae.safetensors",
+        "weight_dtype": "default",
+        "defaults": {
+          "steps": 25,
+          "cfg": 3.5,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "limits": {
+          "steps": [
+            10,
+            40
+          ],
+          "cfg": [
+            1.0,
+            7.0
+          ]
+        },
+        "measured": "未在本页单独实测（同架构 25 步约 47s）",
+        "note": "审美微调版，画风更统一；控制链路未单独实测，想换画风时可用。"
+      }
+    ],
+    "modes": [
+      {
+        "id": "outline",
+        "label": "轮廓（Canny 边缘 → any-test-like-v2）",
+        "kind": "lllite",
+        "preprocess": "canny",
+        "patch": "anima-lllite-any-test-like-v2.safetensors",
+        "default_strength": 1.0,
+        "strength": [
+          0.3,
+          2.0
+        ],
+        "measured": "anima-turbo 10.3s、显存余 2.38G：人物朝向、窗帘、课桌位置按控制图复现",
+        "note": "最跟手：把参考图提成边缘线，构图 / 人物朝向 / 物体位置都严格对照；1.0 起，不够狠可调到 1.5–2。"
+      },
+      {
+        "id": "lineart",
+        "label": "线稿（线稿提取 → any-test-like-v2）",
+        "kind": "lllite",
+        "preprocess": "lineart",
+        "patch": "anima-lllite-any-test-like-v2.safetensors",
+        "default_strength": 1.0,
+        "strength": [
+          0.3,
+          2.0
+        ],
+        "measured": "anima-turbo 9.6s、显存余 1.19G：成品图几乎逐线贴合参考图；lineart-1 专用补丁实测不跟图，已弃用",
+        "note": "给线稿 / 草图上色用：先按参考图抽细线稿再重画，线条结构基本逐笔保留，比轮廓更贴近原图。"
+      },
+      {
+        "id": "depth",
+        "label": "深度布局（Depth Anything 3 → depth-1）",
+        "kind": "lllite",
+        "preprocess": "depth",
+        "patch": "anima-lllite-depth-1.safetensors",
+        "default_strength": 1.0,
+        "strength": [
+          0.3,
+          1.2
+        ],
+        "measured": "anima-turbo 12.5s、显存余 1.52G：窗墙、两侧课桌的大布局跟上，姿态由提示词定；强度 1.8 实测炸糊",
+        "note": "只定「哪前哪后」的大布局（背景 / 大件位置），人物姿态仍听提示词；补丁是旧预览版训的，控制偏轻，强度别超过 1.2。"
+      },
+      {
+        "id": "pose",
+        "label": "姿态骨架（DWPose → Control Pose Preview-2）",
+        "kind": "pose_adapter",
+        "lora": "anima_pose_preview2.safetensors",
+        "default_strength": 1.0,
+        "strength": [
+          0.0,
+          2.0
+        ],
+        "pose_style": "R0_thin",
+        "pose_styles": [
+          [
+            "R0_thin",
+            "细骨架（默认）"
+          ],
+          [
+            "R1_thick",
+            "粗骨架"
+          ],
+          [
+            "R2_puppet",
+            "木偶风"
+          ],
+          [
+            "heatmap",
+            "热力点阵"
+          ]
+        ],
+        "measured": "anima-turbo 9.1s / 余 2.46G、anima-base 50.3s / 余 1.36G：侧身回头、拎包姿态完全跟骨架",
+        "note": "人物姿势 / 朝向 / 手位严格跟参考图，走专用适配器（不入 LLLite）；turbo 也跟得住。Preview-2 仍是实验版，可能漏姿态、手指糊；权重非商业许可，产出图不受限。"
+      }
+    ],
+    "param_notes": {
+      "image": "控制用参考图（人物 / 场景 / 线稿都行）。后端先等比缩进 1024×1024 白底方画布（不裁切），画面固定按 1024² 出图；透明区域按白底处理。",
+      "mode": "控制方式决定「拿参考图的什么来控」：轮廓 / 线稿最跟图，深度只定大布局，姿态严格跟骨架。",
+      "strength": "控制强度：越大越死跟控制图、越小越听提示词。1.0 是实测默认；depth 只建议 0.3–1.2。",
+      "prompt": "描述你想生成的画面内容（人物、服饰、场景、光影）；结构由控制图负责。",
+      "steps": "采样步数：turbo 8 步成型；base / aesthetic 25 步更稳。",
+      "cfg": "提示词影响力：turbo 固定 1.0；base / aesthetic 默认 3.5。",
+      "seed": "随机种子：同控制图 + 同提示词 + 同参数 + 同种子可复现。-1 每次随机。"
+    }
+  },
+  "audio": {
+    "default_model": "stable_audio_3_small_sfx.safetensors",
+    "text_encoder": "t5gemma_b_b_ul2.safetensors",
+    "clip_type": "stable_audio",
+    "steps": 8,
+    "cfg": 1.0,
+    "sampler": "lcm",
+    "scheduler": "simple",
+    "duration_min": 1.0,
+    "duration_max": 120.0,
+    "max_count": 4,
+    "models": [
+      {
+        "id": "stable_audio_3_small_sfx.safetensors",
+        "label": "Stable Audio 3 Small · SFX 音效（约 5–10s/条）",
+        "recommend": 1,
+        "tier": "speed",
+        "mode": "sfx",
+        "default_seconds": 2.0,
+        "note": "游戏音效 / 环境声 / UI 音专用，最长 120 秒；CPU 也能跑，本机实测 2 秒音效约 11 秒（首次含加载）。"
+      },
+      {
+        "id": "stable_audio_3_small_music.safetensors",
+        "label": "Stable Audio 3 Small · 短 BGM（最长 120s）",
+        "recommend": 1,
+        "tier": "speed",
+        "mode": "music",
+        "default_seconds": 30.0,
+        "note": "短 BGM / 循环音乐专用，最长 120 秒；本机实测 15 秒 BGM 约 5 秒。"
+      }
+    ],
+    "presets": {
+      "sfx": [
+        "punchy sword slash, sharp metal whoosh, game sound effect",
+        "explosion impact, deep boom, game sound effect",
+        "magic spell cast, shimmering chime, game sound effect",
+        "footstep on stone, short, game sound effect",
+        "door creak open, wooden, game sound effect",
+        "coin pickup jingle, bright, game sound effect"
+      ],
+      "music": [
+        "upbeat fantasy village background music, warm acoustic guitar, light percussion, loopable instrumental",
+        "calm piano ballad, soft strings, gentle, instrumental",
+        "heroic battle theme, orchestral drums, fast tempo, instrumental",
+        "mysterious dungeon ambience, low drones, sparse percussion",
+        "cozy tavern loop, lute and flute, warm, instrumental"
+      ]
+    },
+    "param_notes": {
+      "mode": "音效 / 短 BGM 是两个独立权重：音效走 small_sfx，BGM 走 small_music。",
+      "prompt": "用英文描述声音：主体 + 质感 + 场景。音效建议 1–5 秒，BGM 建议 15–60 秒；最长 120 秒。",
+      "seconds": "生成时长（秒），1–120。BGM 默认 30 秒，音效默认 2 秒。",
+      "count": "一次生成几条，串行执行，每条单独一条任务记录。",
+      "seed": "随机种子。-1 每次随机；固定后同提示词同参数可复现。"
+    }
+  }
+}

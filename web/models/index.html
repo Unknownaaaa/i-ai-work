@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模型说明 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .head { margin: 8px 0 18px; }
+  .head h2 { font-size: 20px; margin: 0 0 6px; }
+  .head p { color: var(--muted); margin: 0; font-size: 12.5px; line-height: 1.6; }
+
+  .bar { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; flex-wrap: wrap; }
+  .bar .spacer { flex: 1; }
+  .chip {
+    font-size: 12px; padding: 4px 11px; border-radius: 999px; cursor: pointer;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+  }
+  .chip.on { color: var(--accent); border-color: var(--accent); }
+
+  .row {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 12px 14px; margin-bottom: 10px;
+  }
+  .row.dirty { border-color: rgba(76, 141, 255, .55); }
+  .row .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .row .tool {
+    font-size: 11px; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .row .tool.t-interrogate { color: #7fb0ff; border-color: rgba(76, 141, 255, .5); }
+  .row .tool.t-txt2img { color: #7ee0a8; border-color: rgba(80, 200, 130, .45); }
+  .row .tool.t-img2img { color: #f0b866; border-color: rgba(220, 160, 70, .45); }
+  .row .tool.t-inpaint { color: #d9a2ff; border-color: rgba(180, 130, 240, .45); }
+  .row .tool.t-outpaint { color: #7fd8e8; border-color: rgba(90, 190, 210, .45); }
+  .row .tool.t-control { color: #f2a7c3; border-color: rgba(230, 130, 170, .45); }
+  .row .tool.t-audio { color: #ffd37f; border-color: rgba(240, 190, 90, .45); }
+  .row .mid { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; color: var(--muted); word-break: break-all; }
+  .row .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 8px; }
+  @media (max-width: 900px) { .row .fields { grid-template-columns: 1fr; } }
+  .f { display: flex; flex-direction: column; gap: 4px; }
+  .f .lb { font-size: 11.5px; color: var(--muted); }
+  .row input[type=text], .row textarea, .row select, .row input[type=number] {
+    width: 100%; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px;
+    padding: 6px 9px; font: inherit; font-size: 12.5px;
+  }
+  .row textarea { min-height: 56px; resize: vertical; line-height: 1.5; }
+  .row .acts { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .row .acts .hint { font-size: 11.5px; color: var(--muted); }
+  .row .acts .ok { color: var(--ok); }
+  .row .acts .err { color: var(--err); }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/">← 工具台</a>
+  <h1>模型说明</h1>
+  <div class="spacer"></div>
+  <span class="pill" id="sum">—</span>
+</div>
+
+<div class="wrap">
+  <div class="head">
+    <h2>权重模型的显示名与白话说明</h2>
+    <p>这里改的就是各工具页模型下拉里的文字和下面那行说明。改完保存，下拉下次刷新页面时生效。<br>
+       推荐档会显示成 ★ 标记（「快」给日常刷图、「细节」给出精图），一个工具可以有多个。config 只管链路参数，说明和推荐以这里为准。</p>
+  </div>
+
+  <div class="bar">
+    <span class="chip on" data-tool="">全部</span>
+    <span class="chip" data-tool="interrogate">读图反推</span>
+    <span class="chip" data-tool="txt2img">文生图</span>
+    <span class="chip" data-tool="img2img">图生图</span>
+    <span class="chip" data-tool="inpaint">涂抹重绘</span>
+    <span class="chip" data-tool="outpaint">扩图</span>
+    <span class="chip" data-tool="control">结构控制</span>
+    <span class="chip" data-tool="audio">音频</span>
+    <div class="spacer"></div>
+    <button class="btn" id="sync" title="把 config 里有、这里还没有的模型补进来">同步 config</button>
+    <button class="btn" id="reload">刷新</button>
+  </div>
+
+  <div id="list"><div class="empty">加载中…</div></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const TOOL_LABEL = { interrogate: '读图反推', txt2img: '文生图', img2img: '图生图', inpaint: '涂抹重绘', outpaint: '扩图', control: '结构控制', audio: '音频' };
+const TIER_OPTIONS = [
+  ['0', '不推荐'],
+  ['1|', '推荐'],
+  ['1|speed', '推荐 · 快'],
+  ['1|quality', '推荐 · 细节'],
+];
+let ITEMS = [];
+let FILTER = '';
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function tierValue(it) {
+  return it.recommend ? '1|' + (it.tier || '') : '0';
+}
+
+function render() {
+  const visible = ITEMS.filter((it) => !FILTER || it.tool === FILTER);
+  $('sum').textContent = `${ITEMS.length} 个模型 · 推荐 ${ITEMS.filter((i) => i.recommend).length} 个`;
+  if (!visible.length) {
+    $('list').innerHTML = '<div class="empty">这个工具下还没有记录，点「同步 config」补进来</div>';
+    return;
+  }
+  $('list').innerHTML = visible.map((it, i) => `
+    <div class="row" data-i="${ITEMS.indexOf(it)}">
+      <div class="top">
+        <span class="tool t-${esc(it.tool)}">${esc(TOOL_LABEL[it.tool] || it.tool)}</span>
+        <span class="mid">${esc(it.model_id)}</span>
+      </div>
+      <div class="fields">
+        <label class="f">
+          <span class="lb">显示名（下拉里那一行）</span>
+          <input type="text" data-f="label" value="${esc(it.label || '')}">
+        </label>
+        <label class="f">
+          <span class="lb">推荐档 / 排序</span>
+          <div style="display:flex;gap:8px">
+            <select data-f="tier" style="flex:1">
+              ${TIER_OPTIONS.map(([v, t]) => `<option value="${v}"${v === tierValue(it) ? ' selected' : ''}>${t}</option>`).join('')}
+            </select>
+            <input type="number" data-f="sort" value="${it.sort || 0}" style="width:74px" title="小的排前面">
+          </div>
+        </label>
+      </div>
+      <label class="f" style="margin-top:10px">
+        <span class="lb">说明（模型下拉下面那行小字）</span>
+        <textarea data-f="note">${esc(it.note || '')}</textarea>
+      </label>
+      <div class="acts">
+        <button class="btn primary" data-act="save">保存</button>
+        <span class="hint" data-msg></span>
+      </div>
+    </div>`).join('');
+
+  $('list').querySelectorAll('.row').forEach((row) => {
+    const idx = +row.dataset.i;
+    row.querySelectorAll('[data-f]').forEach((el) => {
+      el.addEventListener('input', () => row.classList.add('dirty'));
+      el.addEventListener('change', () => row.classList.add('dirty'));
+    });
+    row.querySelector('button[data-act="save"]').addEventListener('click', () => save(idx, row));
+  });
+}
+
+async function save(idx, row) {
+  const it = ITEMS[idx];
+  const val = (f) => {
+    const el = row.querySelector(`[data-f="${f}"]`);
+    return el ? el.value : '';
+  };
+  const tierRaw = val('tier');
+  const body = {
+    tool: it.tool,
+    model_id: it.model_id,
+    label: val('label').trim(),
+    note: val('note').trim(),
+    tier: tierRaw.startsWith('1|') ? tierRaw.slice(2) : '',
+    recommend: tierRaw.startsWith('1') ? 1 : 0,
+    sort: +val('sort') || 0,
+  };
+  const msg = row.querySelector('[data-msg]');
+  msg.className = 'hint';
+  msg.textContent = '保存中…';
+  try {
+    const r = await fetch('/api/models', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : '存不进去');
+    ITEMS[idx] = { ...j.item };
+    row.classList.remove('dirty');
+    msg.className = 'hint ok';
+    msg.textContent = '已保存，刷新对应工具页生效';
+    $('sum').textContent = `${ITEMS.length} 个模型 · 推荐 ${ITEMS.filter((i) => i.recommend).length} 个`;
+  } catch (e) {
+    msg.className = 'hint err';
+    msg.textContent = '失败：' + e.message;
+  }
+}
+
+async function load() {
+  try {
+    const j = await (await fetch('/api/models')).json();
+    ITEMS = j.items || [];
+    render();
+  } catch (e) {
+    $('list').innerHTML = `<div class="empty">读不出来：${esc(e.message)}</div>`;
+  }
+}
+
+$('list').addEventListener('click', () => {});
+document.querySelectorAll('.chip').forEach((c) => {
+  c.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach((x) => x.classList.remove('on'));
+    c.classList.add('on');
+    FILTER = c.dataset.tool;
+    render();
+  });
+});
+$('reload').addEventListener('click', load);
+$('sync').addEventListener('click', async () => {
+  $('sync').disabled = true;
+  try {
+    const j = await (await fetch('/api/models/sync', { method: 'POST' })).json();
+    await load();
+    alert(j.added ? `补进 ${j.added} 个模型` : '没有新增（config 里都有记录）');
+  } catch (e) {
+    alert('同步失败：' + e.message);
+  } finally {
+    $('sync').disabled = false;
+  }
+});
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>音频工坊 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .layout { display: grid; grid-template-columns: 390px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card + .card { margin-top: 14px; }
+  .card h2 { font-size: 13px; margin: 0 0 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card h2 .hint { font-weight: 400; }
+
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mode {
+    text-align: left; padding: 11px 12px; border-radius: 10px; cursor: pointer;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .mode b { font-size: 13px; }
+  .mode span { font-size: 11px; color: var(--muted); }
+  .mode:hover { border-color: var(--accent); }
+  .mode.on { border-color: var(--accent); background: rgba(76, 141, 255, .12); }
+  .mode.on span { color: #a9c8ff; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > .lab { font-size: 12px; color: var(--text); display: flex; align-items: center; justify-content: space-between; }
+  .field > .lab .v { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .field select, .field input[type=number], .field input[type=text], .field textarea {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12.5px; width: 100%;
+  }
+  .field textarea { min-height: 104px; resize: vertical; line-height: 1.55; }
+  .params { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+  .span2 { grid-column: 1 / -1; }
+  .note { font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+  .note b { color: #cfd4dd; font-weight: 500; }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .presets .chip {
+    background: var(--panel-2); border: 1px solid var(--line); color: #cfd4dd;
+    border-radius: 999px; padding: 4px 10px; font-size: 11.5px; cursor: pointer;
+  }
+  .presets .chip:hover { border-color: var(--accent); color: var(--text); }
+
+  .go { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .go .btn { padding: 8px 18px; font-size: 13px; }
+  .go .status { font-size: 12px; color: var(--muted); }
+
+  .hero { display: flex; align-items: center; gap: 14px; }
+  .hero .big { font-size: 32px; width: 52px; text-align: center; }
+  .hero .info { flex: 1; min-width: 0; }
+  .hero .info b { display: block; font-size: 14px; margin-bottom: 3px; }
+  .hero .info span { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .hero .tagline { color: #a9c8ff; font-size: 12px; white-space: nowrap; }
+
+  .results { display: flex; flex-direction: column; gap: 12px; }
+  .res {
+    border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2);
+    padding: 12px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .res .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+  .res .head .code { font-family: ui-monospace, Consolas, monospace; color: #9fb6d8; }
+  .res .head .badge { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: #d6dce8; }
+  .res .head .badge.sfx { color: #ffd37f; border-color: rgba(240, 190, 90, .45); }
+  .res .head .badge.music { color: #9fe0c0; border-color: rgba(90, 200, 150, .45); }
+  .res .head .spacer { flex: 1; }
+  .res .prompt { font-size: 12.5px; line-height: 1.55; color: #e8eaee; word-break: break-word; }
+  .res audio { width: 100%; height: 38px; display: block; }
+  .res .foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+  .res .foot .spacer { flex: 1; }
+  .res .foot .btn { padding: 3px 10px; font-size: 11.5px; }
+  .res.error { border-color: rgba(239, 91, 91, .5); }
+  .res.error .msg { color: #ff9d9d; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/">← 工具台</a>
+  <h1>音频工坊</h1>
+  <div class="spacer"></div>
+  <span class="pill" id="modelPill">载入中…</span>
+</div>
+
+<div class="wrap">
+<div class="layout">
+
+  <div>
+    <div class="card">
+      <h2>生成类型 <span class="hint">两个独立权重</span></h2>
+      <div class="modes" id="modes">
+        <button class="mode on" data-mode="sfx" type="button">
+          <b>💥 游戏音效</b>
+          <span>SFX · small_sfx</span>
+        </button>
+        <button class="mode" data-mode="music" type="button">
+          <b>🎵 短 BGM</b>
+          <span>Music · small_music</span>
+        </button>
+      </div>
+      <div class="note" id="noteMode" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <h2>声音描述 <span class="hint">英文效果更稳</span></h2>
+      <div class="field">
+        <textarea id="prompt" placeholder="punchy sword slash, sharp metal whoosh, game sound effect"></textarea>
+      </div>
+      <div class="note" id="notePrompt" style="margin-top:8px"></div>
+      <div class="presets" id="presets"></div>
+    </div>
+
+    <div class="card">
+      <h2>参数</h2>
+      <div class="params">
+        <div class="field">
+          <div class="lab">时长 <span class="v">秒</span></div>
+          <input type="number" id="seconds" value="2" min="1" max="120" step="0.5">
+        </div>
+        <div class="field">
+          <div class="lab">条数 <span class="v" id="countHint"></span></div>
+          <select id="count"></select>
+        </div>
+        <div class="field span2">
+          <div class="lab">种子 <span class="v">-1 = 每次随机</span></div>
+          <input type="text" id="seed" value="-1" placeholder="-1 = 每次随机">
+        </div>
+      </div>
+      <div class="note" id="noteSeconds" style="margin-top:8px"></div>
+      <div class="go">
+        <button class="btn primary" id="btnGo" type="button">生成音频</button>
+        <span class="status" id="status"></span>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card hero">
+      <div class="big" id="heroIcon">💥</div>
+      <div class="info">
+        <b id="heroTitle">游戏音效</b>
+        <span id="heroDesc">Stable Audio 3 Small-SFX · 最长 120 秒</span>
+      </div>
+      <div class="tagline">8 步 · CFG 1 · lcm</div>
+    </div>
+
+    <div class="card">
+      <h2>结果 <span class="hint" id="resHint">生成后会出现在这里</span></h2>
+      <div class="results" id="results"><div class="note">还没有记录</div></div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script src="/static/audio/app.js"></script>
+</body>
+</html>

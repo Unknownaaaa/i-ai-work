@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模型预览 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  .app { flex: 1; display: grid; grid-template-columns: 272px 1fr; min-height: 0; }
+
+  .side { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .side .hd { padding: 10px 12px 8px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .side .list { overflow: auto; min-height: 0; }
+  .side select { width: 100%; }
+  .crumb { padding: 0 12px 8px; font-size: 12px; color: var(--muted); line-height: 1.6; word-break: break-all; }
+  .crumb a { color: var(--muted); }
+  .crumb a:hover { color: var(--accent); }
+
+  .rows { padding: 0 8px 10px; }
+  .rows .hint { padding: 4px 8px; }
+  .row { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+  .row:hover { background: var(--panel-2); }
+  .row.on { background: rgba(76, 141, 255, .16); }
+  .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .row .m { color: var(--muted); font-size: 11px; flex: none; }
+  .row.gone { opacity: .45; }
+
+  .stage { position: relative; min-width: 0; min-height: 0; background: #0f1115; }
+  #viewport { position: absolute; inset: 0; }
+  #viewport canvas { display: block; }
+
+  .tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 3; max-width: calc(100% - 24px); }
+  .tools .btn { padding: 6px 10px; font-size: 12px; background: rgba(35, 39, 47, .88); backdrop-filter: blur(6px); }
+  .tools .btn.on { border-color: var(--accent); color: #a8c6ff; background: rgba(76, 141, 255, .2); }
+
+  .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); z-index: 2; pointer-events: none; padding: 24px; }
+  .msg.err { color: #ffb4b4; }
+  .msg .box { max-width: 460px; font-size: 13px; line-height: 1.7; }
+
+  .stats { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 3; pointer-events: none; }
+  .chip { background: rgba(29, 32, 38, .88); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 11.5px; color: var(--muted); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 600; }
+
+  .dropmask { position: absolute; inset: 0; border: 2px dashed var(--accent); background: rgba(76, 141, 255, .1); display: none; place-items: center; z-index: 5; font-size: 13px; color: #cfdcff; }
+  .dropmask.on { display: grid; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/static/vendor/three/three.module.js",
+    "three/addons/": "/static/vendor/three/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a href="/" style="font-size: 13px">← 工具台</a>
+  <h1>模型预览</h1>
+  <span class="pill" id="state"><span class="dot"></span> 初始化</span>
+  <div class="spacer"></div>
+  <span class="hint" id="current" title=""></span>
+</div>
+
+<div class="app">
+  <aside class="side">
+    <div class="hd"><span>模型目录</span><span class="hint" id="rootstate"></span></div>
+    <div style="padding: 0 10px 8px"><select id="roots"></select></div>
+    <div class="crumb" id="crumb"></div>
+    <div class="list" id="browser"><div class="rows"><div class="hint">读取中…</div></div></div>
+    <div class="hd"><span>最近打开</span></div>
+    <div class="list" id="recent" style="max-height: 34%"><div class="rows"><div class="hint">—</div></div></div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <div id="viewport"></div>
+
+    <div class="tools">
+      <button class="btn" id="btnLocal">选本地文件</button>
+      <button class="btn" id="btnRotate">自动旋转</button>
+      <button class="btn" id="btnWire">线框</button>
+      <button class="btn" id="btnOpaque" title="把所有材质按不透明画：用来判断“透明”是模型本身设的，还是渲染穿透">强制不透明</button>
+      <button class="btn on" id="btnGrid">网格</button>
+      <button class="btn on" id="btnAxes">坐标轴</button>
+      <button class="btn" id="btnLight">浅背景</button>
+      <button class="btn" id="btnReset">重置视角</button>
+      <input type="file" id="picker" accept=".glb,.fbx" hidden>
+    </div>
+
+    <div class="msg" id="msg"><div class="box">把 .glb / .fbx 拖进来，或从左边选一个文件</div></div>
+    <div class="stats" id="stats"></div>
+    <div class="dropmask" id="dropmask">松手载入</div>
+  </main>
+</div>
+
+<script type="module" src="/static/glb/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>涂抹重绘 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .layout { display: grid; grid-template-columns: 372px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card + .card { margin-top: 14px; }
+  .card h2 { font-size: 13px; margin: 0 0 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card h2 .hint { font-weight: 400; }
+
+  .drop {
+    border: 1px dashed var(--line); border-radius: 10px; background: var(--panel-2);
+    padding: 18px 14px; text-align: center; color: var(--muted); font-size: 12.5px;
+    cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: rgba(76, 141, 255, .08); }
+  .drop b { color: var(--text); display: block; margin-bottom: 4px; font-size: 13px; }
+
+  .srcbar { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+  .srcbar .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cfd4dd; }
+  .srcbar button { padding: 2px 8px; font-size: 11.5px; cursor: pointer; }
+
+  .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tools .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .tools .seg button {
+    border: 0; background: var(--panel-2); color: var(--muted);
+    padding: 4px 10px; font-size: 12px; cursor: pointer;
+  }
+  .tools .seg button.on { background: rgba(76, 141, 255, .18); color: var(--accent); }
+  .tools .size { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); flex: 1; }
+  .tools .size input[type=range] { flex: 1; }
+  .tools button.plain { padding: 4px 9px; font-size: 12px; cursor: pointer; }
+
+  .params { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > .lab { font-size: 12px; color: var(--text); display: flex; align-items: center; justify-content: space-between; }
+  .field > .lab .v { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .field select, .field input[type=number], .field input[type=text], .field textarea {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12.5px; width: 100%;
+  }
+  .field textarea { min-height: 62px; resize: vertical; line-height: 1.5; }
+  .field input[type=range] { width: 100%; }
+  .note { font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+  .span2 { grid-column: 1 / -1; }
+
+  .go { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .go .btn { padding: 8px 18px; font-size: 13px; }
+  .go .status { font-size: 12px; color: var(--muted); }
+
+  /* 画布 */
+  .stagewrap { position: relative; }
+  .stage {
+    position: relative; display: block; width: 100%; background: #0f1114;
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    min-height: 220px; touch-action: none;
+  }
+  .stage img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+  .stage canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: .5; cursor: crosshair;
+  }
+  .stage.empty { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12.5px; }
+  .stage.empty canvas, .stage.empty img { display: none; }
+  .stage .ph { display: none; }
+  .stage.empty .ph { display: block; }
+
+  .results { display: flex; flex-direction: column; gap: 12px; }
+  .res {
+    border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2);
+    padding: 10px; display: flex; gap: 12px;
+  }
+  .res .side { flex: 1; min-width: 0; }
+  .res .side .cap { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+  .res .side img { width: 100%; border-radius: 6px; display: block; background: #0f1114; cursor: zoom-in; }
+  .res .foot {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-top: 8px; font-size: 11.5px; color: var(--muted); width: 100%;
+  }
+  .res .foot .code { font-family: ui-monospace, Consolas, monospace; color: #9fb6d8; }
+  .res .foot .spacer { flex: 1; }
+  .res .foot button { padding: 2px 9px; font-size: 11.5px; cursor: pointer; }
+  .res.wrap { flex-wrap: wrap; }
+
+  #lightbox {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, .82);
+    display: none; align-items: center; justify-content: center; z-index: 50;
+  }
+  #lightbox.on { display: flex; }
+  #lightbox img { max-width: 94vw; max-height: 92vh; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/">← 工具台</a>
+  <h1>涂抹重绘</h1>
+  <div class="spacer"></div>
+  <span class="pill" id="maskPct">蒙版 0%</span>
+</div>
+
+<div class="wrap">
+<div class="layout">
+
+  <!-- 左栏：图 + 参数 -->
+  <div>
+    <div class="card">
+      <h2>原图</h2>
+      <div class="drop" id="drop">
+        <b>点一下选图，或把图拖进来</b>
+        画布跟着原图尺寸走，最长边超过限制会先等比缩下来
+      </div>
+      <div class="srcbar" id="srcbar" style="display:none">
+        <span class="name" id="srcName"></span>
+        <button class="btn" id="btnPick">换一张</button>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+
+    <div class="card">
+      <h2>涂抹 <span class="hint">涂哪儿改哪儿</span></h2>
+      <div class="tools">
+        <div class="seg">
+          <button class="on" data-tool="brush">画笔</button>
+          <button data-tool="eraser">橡皮</button>
+        </div>
+        <div class="size">
+          <span>笔刷</span>
+          <input type="range" id="brush" min="8" max="160" value="48">
+          <span id="brushV">48</span>
+        </div>
+      </div>
+      <div class="tools">
+        <button class="plain" id="btnAll">全选</button>
+        <button class="plain" id="btnClear">清空</button>
+        <button class="plain" id="btnUndo">撤销</button>
+      </div>
+      <div class="note" id="noteMask"></div>
+    </div>
+
+    <div class="card">
+      <h2>要画成什么</h2>
+      <div class="params">
+        <div class="field span2">
+          <div class="lab">提示词</div>
+          <textarea id="prompt" placeholder="a red bow"></textarea>
+          <div class="note" id="notePrompt"></div>
+        </div>
+        <div class="field span2">
+          <div class="lab">反向提示词</div>
+          <input type="text" id="negative" value="lowres, blurry, watermark, text">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>参数</h2>
+      <div class="params">
+        <div class="field span2">
+          <div class="lab">模型</div>
+          <select id="model"></select>
+          <div class="note" id="noteModel"></div>
+        </div>
+        <div class="field span2">
+          <div class="lab">改动强度 denoise <span class="v" id="denoiseV">0.70</span></div>
+          <input type="range" id="denoise" min="0.3" max="1" step="0.05" value="0.7">
+          <div class="note" id="noteDenoise"></div>
+        </div>
+        <div class="field">
+          <div class="lab">步数</div>
+          <input type="number" id="steps" value="20" min="8" max="40">
+        </div>
+        <div class="field">
+          <div class="lab">CFG</div>
+          <input type="number" id="cfg" value="7" min="1" max="12" step="0.5">
+        </div>
+        <div class="field span2">
+          <div class="lab">种子 <span class="v" id="seedV">随机</span></div>
+          <input type="text" id="seed" placeholder="-1 = 每次随机">
+        </div>
+      </div>
+      <div class="go">
+        <button class="btn primary" id="btnGo">出图</button>
+        <span class="status" id="status"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右栏：画布 + 结果 -->
+  <div>
+    <div class="card">
+      <h2>画布 <span class="hint" id="canvasHint">先选一张图</span></h2>
+      <div class="stagewrap">
+        <div class="stage empty" id="stage">
+          <img id="srcImg" alt="">
+          <canvas id="paint"></canvas>
+          <span class="ph">选一张图，然后在这里涂抹</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>结果 <span class="hint">原图 / 改完 对照</span></h2>
+      <div class="results" id="results"><div class="note">还没有记录</div></div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<div id="lightbox"><img id="lightboxImg" alt=""></div>
+<script src="/static/inpaint/app.js"></script>
+</body>
+</html>
