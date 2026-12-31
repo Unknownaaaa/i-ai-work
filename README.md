@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-本地优先的 AI 创作工具台：**一个 FastAPI 后端 + 每个工具一个独立静态页 + 一个总启动台**。围绕本机 ComfyUI，把「读图反推 → 文生图 → 改图（图生图 / 涂抹重绘 / 扩图 / 结构控制）→ 角色卡」串成一条创作链路；另有音频工坊、模型预览（GLB / FBX / PMX）与权重说明库。
+本地优先的 AI 创作工具台：**一个 FastAPI 后端 + 每个工具一个独立静态页 + 一个总启动台**。围绕本机 ComfyUI，把「读图反推 → 文生图 → 改图（图生图 / 涂抹重绘 / 扩图 / 结构控制）→ 角色卡」串成一条创作链路；另有音频工坊、模型预览（GLB / FBX / VRM / PMX）与权重说明库。
 
 > **个人学习 / 非商用项目**：许可见 [`LICENSE`](LICENSE)（仅个人非商用，禁止商用与再分发）；第三方组件声明见 [`NOTICE`](NOTICE)。
 >
@@ -22,11 +22,15 @@
 | 理解与设定 | 读图反推提示词 | `/interrogate` | 图片 → 提示词：标签 / 描述两种模式，可批量；结果可同步进标签库 / 描述库 | 稳定 |
 | 理解与设定 | 角色卡 | `/character` | 立绘自动反推并入库 → 正 / 侧 / 背三视图 → 读图补设定、自动配色 → 可编辑角色设定图，导出 PDF | 可用 |
 | 音频 | 音频工坊 | `/audio` | 音效 / 短 BGM 两个模式，最长 120 秒；结果内嵌播放器与下载 | 稳定 |
-| 资产与预览 | 模型预览 | `/glb` | GLB / FBX 查看器：目录浏览 + 面数 / 材质 / 贴图 / 骨骼 / 表情 / 尺寸；FBX 单位归一与外置贴图 | 稳定 |
+| 资产与预览 | 模型预览 | `/glb` | GLB / FBX / VRM 查看器：目录浏览 + 面数 / 材质 / 贴图 / 骨骼 / 表情 / 尺寸；FBX 单位归一、外置贴图与同级 `Textures/` 按材质名自动配对贴图；VRM 走 three-vrm（MToon + 弹簧骨骼） | 稳定 |
 | 资产与预览 | PMX 预览 | `/pmx` | MMD 模型原生渲染（toon 材质、球面贴图）；可挂 VMD 动作与物理 | 稳定 |
+| 资产与预览 | Live2D 预览 | `/live2d` | Cubism 3/4（`.model3.json`）与 2.1（`.model.json`）查看器：目录浏览 + 平铺清单搜索；待机动作、动作 / 表情切换、物理、缩放拖拽（Cubism Core + PixiJS + pixi-live2d-display） | 稳定 |
+| 资产与预览 | Rig 2.5D 预览 | `/rig` | 兼容 Misakago / LangCore Studio 的 `rig.json` 原生 2.5D 立绘查看器（banana-live2d-player 引擎）：扫描工程自动列出角色（读取 `pack.json` 的中文名与 render 配置）；表情、线框、暗 / 浅 / 棋盘背景、光标跟随、滚轮缩放、拖拽平移 | 稳定 |
+| 资产与预览 | MDX 预览 | `/mdx` | MDX / MDL 模型查看器（mdx-m3-viewer 引擎）：按目录逐层浏览（不做全量索引），自动解析同目录 / 子目录里的 BLP / TGA / DDS 贴图与队伍色，缺图给占位；动作序列切换、播放 / 速度、队伍色 0–15、暗 / 浅背景、拖拽旋转、滚轮缩放 | 稳定 |
 | 资产与预览 | 模型说明 | `/models` | 统一维护权重模型的下拉显示名、白话说明、推荐档；各页下拉与启动台数量都读它 | 稳定 |
 | 建模与线稿 | 参数线稿 | `/linespec` | **开发中**：按参数程序化生成三视图线稿与关键断面（当前仅占位说明页） | 开发中 |
 | 建模与线稿 | 底模系统 | `/base` | **开发中**：按体型参数程序化生成角色素体底模并三维预览（当前仅占位说明页） | 开发中 |
+| 建模与线稿 | 武器工坊 | `/weapon` | **开发中**：按参数直接画剑类参数线稿并用同一几何源放样纯代码底模，单页联动调整（当前仅占位说明页） | 开发中 |
 
 **工具完整链路**：`读图反推`（标签 / 描述入库）→ `文生图`（从库挑词出图）→ `图生图 / 涂抹重绘 / 扩图 / 结构控制`（改图）→ `角色卡`（立绘 → 三视图 → 设定图）。所有任务落 SQLite 的 `jobs` 表，卡片上显示任务编号，历史回读不另开列表。
 
@@ -40,16 +44,16 @@ backend/                 FastAPI 后端（端口 8800）
   comfy.py               ComfyUI 客户端（upload / prompt / history + 空闲自动 free 看门狗）
   store.py               SQLite 存储层（标签 / 描述 / 同步日志 / 任务 / 指令库 / 模型说明 / 角色卡…）
   tools_*.py             各工具的后端模块（interrogate / txt2img / img2img / inpaint / outpaint /
-                         control / character / audio / glb / pmx / models / jobs）
+                         control / character / audio / glb / pmx / live2d / rig / mdx / models / jobs）
   config.json            端口、ComfyUI 地址、模型清单与推荐、可浏览的模型目录
   config.local.json      本机私有覆盖（不进仓库，可选）
   local_pages.json       启动台本地扩展页面（不进仓库，可选）
   requirements.txt / run.cmd
 web/                     纯静态前端（无构建）
   index.html  style.css  总启动台（按用途分块：链路 / 生成 / 理解与设定 / 音频 / 资产与预览 / 建模与线稿）
-  interrogate/ txt2img/ img2img/ inpaint/ outpaint/ control/ character/ audio/ glb/ pmx/ models/
-  base/placeholder.html  linespec/placeholder.html   开发中工具的占位说明页
-  vendor/                three.js 0.185 + MMD addons + ammo（本地副本，不走 CDN）
+  interrogate/ txt2img/ img2img/ inpaint/ outpaint/ control/ character/ audio/ glb/ pmx/ live2d/ rig/ mdx/ models/
+  base/placeholder.html  linespec/placeholder.html  weapon/placeholder.html   开发中工具的占位说明页
+  vendor/                three.js 0.185 + three-vrm + MMD addons + ammo + live2d（PixiJS / pixi-live2d-display / Cubism Core）+ banana（banana-live2d-player；本地副本，不走 CDN）+ mdx-m3-viewer（mdx-m3-viewer 5.12.0 UMD 单文件；本地副本）
 scripts/check.py         自检：编译后端 + 试导入 app
 tools/open-launcher.ps1  启动器：拉起后端 + 探测 Chrome 以 app 模式打开
 启动工具台.cmd           Windows 启动入口（转调 open-launcher.ps1）
@@ -78,7 +82,7 @@ python -m venv .venv
 - 本仓库**不包含 ComfyUI**。请按 ComfyUI 官方方式自行安装（含它自己的 Python 环境与自定义节点）。
 - 启动后默认地址是 `http://127.0.0.1:8188`；地址不同就改 `backend/config.json` 的 `comfy.base_url`。
 - 想让本台在发现 ComfyUI 没在线时自动拉起：把 `comfy.launcher.comfy_root` 填成你的 ComfyUI 目录（填好后后端会用它自己的 `.venv` 起 `main.py`，输出目录指到 `data/comfy-output`）。不想自启就把 `comfy.autostart` 设为 `false`。
-- 不装 ComfyUI 也能用的页：总启动台、模型预览（`/glb`）、PMX 预览（`/pmx`）、模型说明（`/models`），以及两个开发中工具的占位页。
+- 不装 ComfyUI 也能用的页：总启动台、模型预览（`/glb`）、PMX 预览（`/pmx`）、Live2D 预览（`/live2d`）、Rig 2.5D 预览（`/rig`）、MDX 预览（`/mdx`）、模型说明（`/models`），以及三个开发中工具的占位页。
 
 ### 3. 模型与节点怎么备
 
@@ -93,7 +97,7 @@ python -m venv .venv
 | 结构控制 `/control` | `control.models`、`control.modes` | Anima 系底模 + LLLite 补丁（`patch` 字段）+ 姿态 LoRA 与预处理节点（canny / lineart / depth / pose，见 `preprocess` 字段） |
 | 音频工坊 `/audio` | `audio.models`、`audio.text_encoder` | 音频模型 + 文本编码器（示例 Stable Audio 3 Small 双权重 + t5gemma） |
 | 角色卡 `/character` | 复用 `interrogate` + `txt2img` | 反推模型 + 三视图规格（`txt2img.presets` 里的 turnaround） |
-| 模型预览 / PMX 预览 / 模型说明 | `glbview.roots`、`pmxview.roots` | 不需要 ComfyUI；浏览目录由这两个白名单决定（相对路径按工作区根解析） |
+| 模型预览 / PMX 预览 / Live2D 预览 / Rig 2.5D 预览 / MDX 预览 / 模型说明 | `glbview.roots`、`pmxview.roots`、`live2dview.roots`、`live2dview.catalog_csv`、`rigview.roots`、`mdxview.roots` | 不需要 ComfyUI；浏览目录由这几个白名单决定（相对路径按工作区根解析）；`catalog_csv` 可选，指一份模型清单 CSV 就能在「清单」页签平铺搜索；`rigview.roots` 指含 `rig.json` 的工程目录（会递归找 `rig.json`，跳过 `node_modules`/`.git`/`dist` 等）；`mdxview.roots` 指放 MDX / MDL 模型的目录（按目录一层层翻，不建全量索引） |
 
 两个要点：
 
@@ -109,7 +113,7 @@ python -m venv .venv
 | `comfy.base_url` | ComfyUI 地址 | 默认 `http://127.0.0.1:8188` |
 | `comfy.autostart` / `comfy.launcher.comfy_root` | 不在线时是否尝试自启 | `comfy_root` 填你的 ComfyUI 目录；没装就保持 `""` |
 | `comfy.idle_free` | 空闲 30 秒自动卸载模型、释放显存 | 不需要就 `enabled: false` |
-| `glbview.roots` / `pmxview.roots` | 模型预览 / PMX 预览的可浏览目录白名单 | 请求越界会被拒绝；加目录就在这里加一行 |
+| `glbview.roots` / `pmxview.roots` / `live2dview.roots` / `rigview.roots` / `mdxview.roots` | 模型预览 / PMX 预览 / Live2D 预览 / Rig 2.5D 预览 / MDX 预览的可浏览目录白名单 | 请求越界会被拒绝；加目录就在这里加一行；`live2dview.catalog_csv` 是可选清单 CSV（列：repo,model,format,entry_path,note） |
 | `interrogate` / `txt2img` / `img2img` / `inpaint` / `outpaint` / `control` / `audio` | 各工具的模型清单、默认模型、参数范围、界面白话说明 | 按自己机器改 |
 
 **本机私有覆盖**：把想覆盖的字段写进 `backend/config.local.json`（已在 `.gitignore`，不会提交），后端启动时会递归合并到 `config.json` 上；`config.json` 本身可以跟着仓库更新。例如：
@@ -139,7 +143,7 @@ run.cmd
 打开 `http://127.0.0.1:8800/` 验收：
 
 1. 右上角 pill 显示「ComfyUI 在线」或「ComfyUI 未连接」；底部一行显示 ComfyUI 地址、可用显存、标签库 / 描述库 / 任务累计量。
-2. 没有 ComfyUI：打开 `/glb` 或 `/pmx` 看模型预览（先在 `glbview.roots` / `pmxview.roots` 里放进模型目录），或打开 `/models`。
+2. 没有 ComfyUI：打开 `/glb`、`/pmx`、`/live2d`、`/rig` 或 `/mdx` 看模型预览（先在 `glbview.roots` / `pmxview.roots` / `live2dview.roots` / `rigview.roots` / `mdxview.roots` 里放进模型目录），或打开 `/models`。
 3. 有 ComfyUI：打开 `/txt2img`，在下拉里选一个「你已装好」的模型出图；成功后卡片会带任务号 `J...`，`/api/jobs` 有记录。
 4. 首次接入新模型后，到 `/models` 点一次「同步 config」，把缺的模型说明补进库。
 
@@ -169,5 +173,5 @@ run.cmd
 ## 许可
 
 - 项目代码：[`LICENSE`](LICENSE)（**个人非商用许可**：可查看、克隆用于个人学习研究，禁止任何商业用途、禁止再分发与转售；保留署名与声明）。
-- 第三方组件（three.js / MMD addons / ammo.js / mmd-parser / fflate 等）：见 [`NOTICE`](NOTICE)，按各自原许可分发。
+- 第三方组件（three.js / three-vrm / MMD addons / ammo.js / mmd-parser / fflate / PixiJS / pixi-live2d-display / Live2D Cubism Core / banana-live2d-player / mdx-m3-viewer 等）：见 [`NOTICE`](NOTICE)，按各自原许可分发。
 - 本项目与任何模型厂商、平台无关联。

@@ -198,7 +198,7 @@
       <a class="card" href="/glb">
         <div class="ico">🧊</div>
         <h3>模型预览 <span class="badge ok">稳定</span></h3>
-        <p>GLB / FBX 通用查看器：左边按目录翻模型，面数、顶点、材质、贴图、骨骼、表情、尺寸一眼看清；FBX 会自动按 cm 归一单位、外置贴图（含 tga）也能挂上。</p>
+        <p>GLB / FBX / VRM 通用查看器：左边按目录翻模型，面数、顶点、材质、贴图、骨骼、表情、尺寸一眼看清；FBX 会自动按 cm 归一单位、外置贴图（含 tga）也能挂上，VRM 带 MToon 与弹簧骨骼。</p>
         <span class="tag">打开 →</span>
       </a>
 
@@ -206,6 +206,27 @@
         <div class="ico">🎎</div>
         <h3>PMX 预览 <span class="badge ok">稳定</span></h3>
         <p>MMD 模型原生渲染：toon 材质、球面贴图都对得上；能挂 VMD 动作、带头发裙摆物理，可暂停、拖进度、关物理。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/live2d">
+        <div class="ico">🎭</div>
+        <h3>Live2D 预览 <span class="badge ok">稳定</span></h3>
+        <p>Cubism 3/4（.model3.json）与 2.1（.model.json）Live2D 查看器：左边按目录翻或在清单里按模型 / 分组 / 仓库搜，点开即看；带待机动作、动作与表情切换、物理、滚轮缩放和拖拽平移。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/rig">
+        <div class="ico">🪢</div>
+        <h3>Rig 2.5D 预览 <span class="badge ok">稳定</span></h3>
+        <p>兼容 Misakago / LangCore Studio 的 rig.json 原生 2.5D 立绘查看器（banana-live2d-player 引擎）：扫描工程自动列出角色，读取同工程 pack.json 的中文名与渲染配置，支持表情、线框、背景切换、光标跟随、缩放拖拽。</p>
+        <span class="tag">打开 →</span>
+      </a>
+
+      <a class="card" href="/mdx">
+        <div class="ico">🏰</div>
+        <h3>MDX 预览 <span class="badge ok">稳定</span></h3>
+        <p>MDX / MDL 模型查看器（mdx-m3-viewer）：左边按目录逐层翻 .mdx / .mdl，自动解析同目录与子目录里的 BLP / TGA / DDS 贴图与队伍色；带动作序列切换、播放 / 速度、队伍色 0–15、暗 / 浅背景、拖拽旋转与滚轮缩放。</p>
         <span class="tag">打开 →</span>
       </a>
 
@@ -237,6 +258,13 @@
         <h3>底模系统 <span class="badge dev">开发中</span></h3>
         <p>用体型参数程序化生成角色素体底模，页面内三维预览，带正 / 侧 / 背、局部特写机位与历史产物。</p>
         <span class="tag" data-tag="base">打开 →</span>
+      </a>
+
+      <a class="card dev" href="/weapon">
+        <div class="ico">🗡️</div>
+        <h3>武器工坊 <span class="badge dev">开发中</span></h3>
+        <p>不导参考图，参数直接画剑类线稿并用同一几何源放样纯代码底模：剑身 / 剑尖 / 护手 / 握柄 / 柄头单页联动调整，实时 3D 预览与 GLB / SVG 导出。</p>
+        <span class="tag" data-tag="weapon">打开 →</span>
       </a>
     </div>
   </section>
@@ -332,6 +360,10 @@ async function applyPages() {
     }
     if (!p.linespec_dev) {
       const el2 = document.querySelector('[data-tag="linespec"]');
+      if (el2) el2.textContent = '查看目标说明 →';
+    }
+    if (!p.weapon_dev) {
+      const el2 = document.querySelector('[data-tag="weapon"]');
       if (el2) el2.textContent = '查看目标说明 →';
     }
   } catch (e) { /* 后端没起来：不显示额外分组，开发中工具保持默认文案 */ }

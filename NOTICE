@@ -17,6 +17,25 @@ NOTICE — 第三方组件与声明
   zlib License
 - fflate（web/vendor/three/libs/fflate.module.js）
   Copyright © Arjun Barrett，MIT License
+- @pixiv/three-vrm 3.7.0（web/vendor/three-vrm/three-vrm.module.min.js）
+  Copyright © 2019-2026 pixiv Inc.，MIT License
+- PixiJS 6.5.10（web/vendor/live2d/pixi.min.js）
+  Copyright © 2013-2023 Mathew Groves / PixiJS contributors，MIT License
+- pixi-live2d-display 0.4.0（web/vendor/live2d/pixi-live2d-display.min.js）
+  Copyright © guansss，MIT License
+- Live2D Cubism Core for Web（web/vendor/live2d/live2dcubismcore.min.js，来自
+  Cubism SDK for Web 5-r.6）与 Live2D Cubism 2.1 Core（web/vendor/live2d/live2d.min.js）
+  Copyright © Live2D Inc.；仅作本地 Live2D 模型预览运行库使用，使用前请阅读并遵守
+  Live2D 的 Cubism SDK / Core 许可条款
+- banana-live2d-player 0.18.0（web/vendor/banana/index.js + live2d-*.js + tongue-*.js，
+  取自 npm 包 dist，仅去掉 sourceMappingURL 注释；同目录 LICENSE.md 为其许可原文）
+  Copyright © banana-live2d，AGPL-3.0-only；该组件单独按 AGPL-3.0-only 授权并适用其
+  条款（不适用本项目个人非商用限制），对应源码随同目录分发；仅作本地 rig.json 2.5D
+  模型预览运行库使用
+- mdx-m3-viewer 5.12.0（web/vendor/mdx-m3-viewer/viewer.min.js，取自 npm 包 dist/umd，
+  仅去掉 sourceMappingURL 注释；同目录 LICENSE.md 为其许可原文）
+  Copyright © 2013-2021 Chananya Freiman，MIT License；仅作本地 MDX / MDL 模型
+  预览运行库使用
 
 二、运行时外部依赖（不随仓库分发，由使用者自行安装）
 
@@ -34,6 +53,8 @@ NOTICE — 第三方组件与声明
 
 四、未包含的内容
 
-- 游戏类项目、角色素体 / 线稿等开发中工具的完整实现、个人数据与开发日志
+- 游戏类项目、角色素体 / 线稿 / 武器等开发中工具的完整实现、个人数据与开发日志
   不在本仓库范围内。
 - 仓库内不包含任何第三方素材模型（PMX / FBX / GLB 示例、动作文件等）。
+- 仓库内不包含任何角色 rig 素材（`rig.json` + `parts/*.png`）：由使用者自行提供，
+  各角色有各自许可，本仓库只读取、不分发。

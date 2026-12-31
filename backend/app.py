@@ -29,9 +29,12 @@ from tools_img2img import build_img2img_router
 from tools_inpaint import build_inpaint_router
 from tools_interrogate import build_router
 from tools_jobs import build_jobs_router
+from tools_live2d import build_live2d_router
+from tools_mdx import build_mdx_router
 from tools_models import build_models_router, model_note_seeds
 from tools_outpaint import build_outpaint_router
 from tools_pmx import build_pmx_router
+from tools_rig import build_rig_router
 from tools_txt2img import build_txt2img_router
 
 # 开发中工具（底模系统 / 参数线稿）：完整实现只留在本机，不进公开仓。
@@ -44,6 +47,10 @@ try:
     from tools_linespec import build_linespec_router
 except ImportError:
     build_linespec_router = None
+try:
+    from tools_weapon import build_weapon_router
+except ImportError:
+    build_weapon_router = None
 
 ROOT = Path(__file__).resolve().parent
 WORKSPACE = ROOT.parent
@@ -247,8 +254,13 @@ if build_base_router:
     app.include_router(build_base_router(CONFIG, COMFY, DATA, STORE))
 app.include_router(build_glb_router(CONFIG, COMFY, DATA, STORE))
 app.include_router(build_pmx_router(CONFIG, COMFY, DATA, STORE))
+app.include_router(build_live2d_router(CONFIG, COMFY, DATA, STORE))
+app.include_router(build_rig_router(CONFIG, COMFY, DATA, STORE))
+app.include_router(build_mdx_router(CONFIG, COMFY, DATA, STORE))
 if build_linespec_router:
     app.include_router(build_linespec_router(CONFIG, COMFY, DATA, STORE))
+if build_weapon_router:
+    app.include_router(build_weapon_router(CONFIG, COMFY, DATA, STORE))
 app.include_router(build_jobs_router(STORE))
 app.include_router(build_models_router(STORE, CONFIG))
 
@@ -295,6 +307,7 @@ async def pages_available() -> dict:
     return {
         "base_dev": (WEB / "base" / "index.html").exists(),
         "linespec_dev": (WEB / "linespec" / "index.html").exists(),
+        "weapon_dev": (WEB / "weapon" / "index.html").exists(),
         "extra_groups": LOCAL_PAGES,
     }
 
@@ -362,6 +375,33 @@ async def pmx_page() -> FileResponse:
     return FileResponse(page)
 
 
+@app.get("/live2d")
+@app.get("/live2d/")
+async def live2d_page() -> FileResponse:
+    page = WEB / "live2d" / "index.html"
+    if not page.exists():
+        raise HTTPException(500, "web/live2d/index.html 不存在")
+    return FileResponse(page)
+
+
+@app.get("/rig")
+@app.get("/rig/")
+async def rig_page() -> FileResponse:
+    page = WEB / "rig" / "index.html"
+    if not page.exists():
+        raise HTTPException(500, "web/rig/index.html 不存在")
+    return FileResponse(page)
+
+
+@app.get("/mdx")
+@app.get("/mdx/")
+async def mdx_page() -> FileResponse:
+    page = WEB / "mdx" / "index.html"
+    if not page.exists():
+        raise HTTPException(500, "web/mdx/index.html 不存在")
+    return FileResponse(page)
+
+
 @app.get("/bodygen")
 @app.get("/bodygen/")
 async def bodygen_page() -> RedirectResponse:
@@ -381,6 +421,13 @@ async def base_page() -> FileResponse:
 async def linespec_page() -> FileResponse:
     """参数线稿（开发中）：本机有完整页就返回完整页，公开仓只有 placeholder.html 占位说明。"""
     return _dev_or_placeholder("linespec")
+
+
+@app.get("/weapon")
+@app.get("/weapon/")
+async def weapon_page() -> FileResponse:
+    """武器工坊（开发中）：本机有完整页就返回完整页，公开仓只有 placeholder.html 占位说明。"""
+    return _dev_or_placeholder("weapon")
 
 
 @app.get("/models")

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { TGALoader } from '/static/vendor/mmd/loaders/TGALoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { VRMLoaderPlugin, VRMUtils } from '/static/vendor/three-vrm/three-vrm.module.min.js';
 
 const $ = (id) => document.getElementById(id);
 const viewport = $('viewport');
@@ -89,6 +90,8 @@ manager.setURLModifier((url) => (
 manager.addHandler(/\.tga$/i, new TGALoader(manager));
 
 const gltfLoader = new GLTFLoader(manager);
+// VRM 是二进制 glTF + VRM 扩展，挂上 three-vrm 的加载插件；JSON 里没有 VRM 扩展时插件不生效，GLB 照旧
+gltfLoader.register((parser) => new VRMLoaderPlugin(parser));
 const fbxLoader = new FBXLoader(manager);
 
 const clock = new THREE.Clock();
@@ -122,6 +125,7 @@ function tick() {
   requestAnimationFrame(tick);
   const dt = clock.getDelta();
   if (mixer) mixer.update(dt);
+  if (current && current.vrm) current.vrm.update(dt);   // 弹簧骨骼 / lookAt 需要每帧 update
   controls.update();
   renderer.render(scene, camera);
   // 帧号只在 ?debug 下写到标题：排查"画面不刷"时看它有没有在涨
@@ -135,6 +139,7 @@ function tick() {
 function drawOnce() {
   const dt = clock.getDelta();
   if (mixer) mixer.update(dt);
+  if (current && current.vrm) current.vrm.update(dt);
   controls.update();
   renderer.render(scene, camera);
   lastFrameAt = performance.now();
@@ -215,6 +220,11 @@ function mount(model, meta) {
 
   let root = model.scene || (model.scenes && model.scenes[0]) || null;
   if (!root) throw new Error('文件里没有场景节点');
+
+  // VRM：gltf.userData.vrm 由 three-vrm 插件挂上。0.x 的模型面向 -Z（背对镜头），
+  // rotateVRM0 把它转 180° 面向 +Z；1.0 是 no-op。
+  const vrm = (meta.kind === 'vrm' && model.userData && model.userData.vrm) || null;
+  if (vrm) VRMUtils.rotateVRM0(vrm);
 
   // FBX 的单位不统一：这批里 UnitScaleFactor 有 1 也有 100，而 FBXLoader 只把它塞进
   // userData、不做缩放。按包围盒判一次——几十到几千单位的多半是 cm（Maya/Max 默认单位），
@@ -323,7 +333,7 @@ function mount(model, meta) {
     for (const clip of anims) mixer.clipAction(clip).play();
   }
 
-  current = { root };
+  current = { root, vrm };
   applyWire();
   applyOpaque();
   grid.visible = $('btnGrid').classList.contains('on');
@@ -342,6 +352,13 @@ function mount(model, meta) {
     ['节点', fmtNum(stat.nodes)],
   ];
   if (stat.morph) chips.push(['表情', fmtNum(stat.morph)]);
+  if (meta.autoTex && meta.autoTex.bound) chips.push(['自动贴图', `${meta.autoTex.bound} / ${meta.autoTex.total} 个材质`]);
+  if (vrm) {
+    const mv = vrm.meta && vrm.meta.metaVersion;
+    const t = (vrm.meta && (vrm.meta.name || vrm.meta.title)) || '';
+    const exprs = vrm.expressionManager ? vrm.expressionManager.expressions.length : 0;
+    chips.push(['VRM', `${mv === '0' ? '0.x' : mv === '1' ? '1.0' : (mv || '?')}${t ? ' · ' + t : ''}${exprs ? ` · 表情 ${exprs}` : ''}`]);
+  }
   if (unitNote) chips.push(['单位', unitNote]);
   chips.push(['尺寸', `${lenFmt(size.x)} × ${lenFmt(size.y)} × ${lenFmt(size.z)}`]);
   chips.push(['动画', anims.length ? anims.map((a) => `${a.name || 'clip'} ${a.duration.toFixed(1)}s`).join('、') : '—']);
@@ -405,16 +422,23 @@ function loadUrl(path, name, size) {
   let lastPct = -1;
   let done = false;
   const isFbx = /\.fbx$/i.test(name || path);
+  const isVrm = !isFbx && /\.vrm$/i.test(name || path);
   const url = `/api/glb/file?path=${encodeURIComponent(path)}`;
   showMsg(`载入中… ${name}`);
 
-  const onModel = (model) => {
+  const onModel = async (model) => {
     done = true;
     const obj = model && model.isObject3D ? model : null;
     if (my !== seq) { if (obj) disposeTree(obj); return; }
+    // FBX 可能不带贴图引用：载入后按材质名从同级 Textures/ 自动配漫反射贴图（失败不影响载入）
+    let autoTex = null;
+    if (isFbx && obj) {
+      try { autoTex = await autoBindFbxTextures(obj, path); } catch (e) { autoTex = null; }
+      if (my !== seq) { disposeTree(obj); return; }
+    }
     try {
       mount(obj ? { scene: obj, animations: obj.animations } : model,
-        { name, size, path, kind: isFbx ? 'fbx' : 'glb' });
+        { name, size, path, kind: isVrm ? 'vrm' : isFbx ? 'fbx' : 'glb', autoTex });
       hideMsg();
       markActive(path);
       postRecent(path);
@@ -446,8 +470,9 @@ function loadUrl(path, name, size) {
 
 async function loadLocalFile(file) {
   const isFbx = /\.fbx$/i.test(file.name);
-  if (!isFbx && !/\.glb$/i.test(file.name)) {
-    showMsg('支持 .glb / .fbx。.gltf 需要外部 .bin 和贴图，先转成 glb 再拖进来。', true);
+  const isVrm = !isFbx && /\.vrm$/i.test(file.name);
+  if (!isFbx && !isVrm && !/\.glb$/i.test(file.name)) {
+    showMsg('支持 .glb / .fbx / .vrm。.gltf 需要外部 .bin 和贴图，先转成 glb 再拖进来。', true);
     return;
   }
   // 和 loadUrl 共用 seq：拖进来的文件优先，正在下载的远程模型作废
@@ -460,7 +485,7 @@ async function loadLocalFile(file) {
       if (my !== seq) { if (model && model.isObject3D) disposeTree(model); return; }
       try {
         mount(model && model.isObject3D ? { scene: model, animations: model.animations } : model,
-          { name: file.name, size: file.size, local: true, kind: isFbx ? 'fbx' : 'glb' });
+          { name: file.name, size: file.size, local: true, kind: isVrm ? 'vrm' : isFbx ? 'fbx' : 'glb' });
         hideMsg();
         if (isFbx) console.warn('[FBX 本地拖入] 贴图为相对路径时取不到同级目录，建议从左侧目录打开');
       } catch (e) {
@@ -480,6 +505,103 @@ async function loadLocalFile(file) {
   } catch (e) {
     showMsg(`读文件失败：${file.name}\n${e.message || e}`, true);
   }
+}
+
+/* ---------------- FBX 自动贴图 ---------------- */
+
+// 有些 FBX（外部工具从 UE 导出的角色）只写了材质名（MI_<核心名>），不带贴图引用，
+// 贴图平铺在同级 Textures/ 里（T_<核心名>_D.png）。载入后向后端要一份同级贴图清单，
+// 按名字给还没有 map 的材质补漫反射贴图；名字对不上就留空（宁缺毋滥）。
+const DIFF_ROLES = new Set(['D', 'DIF', 'DIFF', 'DIFFUSE', 'ALBEDO', 'BASECOLOR', 'C']);
+// 贴图名末尾可能出现的角色后缀：_D 是漫反射（唯一会拿来当贴图的），其余只用于从核心名里剥掉
+const TEX_ROLES = new Set([...DIFF_ROLES, 'N', 'NORMAL', 'NRM', 'HM', 'LD', 'ID', 'HET', 'FS', 'FX', 'M', 'EM', 'S']);
+
+function texRole(stem) {
+  const m = /_([A-Za-z0-9]+)$/.exec(stem);
+  return m ? m[1].toUpperCase() : '';
+}
+// T_<核心名>_D → <核心名>；逐个剥掉尾部角色后缀（T_xxx_D_ID 这种叠后缀很少见，剥到不是角色为止）
+function texCore(stem) {
+  let t = String(stem || '');
+  for (let i = 0; i < 3; i++) {
+    const m = /_([A-Za-z0-9]+)$/.exec(t);
+    if (!m || !TEX_ROLES.has(m[1].toUpperCase())) break;
+    t = t.slice(0, m.index);
+  }
+  return t.replace(/^T_/i, '').toLowerCase();
+}
+function matCore(name) {
+  return String(name || '').replace(/^MI_/i, '').replace(/_(OL|HET|HETA|FS)$/i, '').toLowerCase();
+}
+function editDistance(a, b) {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+function bestTexFile(files, key) {
+  if (!key) return null;
+  let best = null, bestScore = 0;
+  for (const f of files) {
+    const c = f.core;
+    if (!c) continue;
+    let score = 0;
+    if (c === key) score = 100;                                                   // 精确
+    else {
+      const [a, b] = c.length < key.length ? [c, key] : [key, c];
+      if (b.startsWith(a) && b.length - a.length <= 3) score = 80;                // Bang→Bangs、Up→Upper、Skir→Skirt
+      else if (Math.abs(c.length - key.length) <= 2 && editDistance(c, key) <= 2) score = 50; // 个别手误（md1001 / Eyes）
+    }
+    if (score > bestScore) { best = f; bestScore = score; }
+  }
+  return best;
+}
+
+async function autoBindFbxTextures(root, modelPath) {
+  const j = await api(`/api/glb/textures?path=${encodeURIComponent(modelPath)}`);
+  const diffFiles = [];
+  for (const f of (j.files || [])) {
+    if (!DIFF_ROLES.has(texRole(f.stem))) continue;
+    diffFiles.push({ path: f.path, stem: f.stem, core: texCore(f.stem) });
+  }
+  let total = 0;
+  const targets = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    for (const m of ms) {
+      if (!m || m.userData.__autoTex) continue;
+      m.userData.__autoTex = true;
+      total++;
+      if (m.map) continue;                       // 已经有贴图（FBX 自带引用等）不动
+      const hit = bestTexFile(diffFiles, matCore(m.name));
+      if (hit) targets.push([m, hit]);
+    }
+  });
+  if (!targets.length) return { bound: 0, total };
+  const texLoader = new THREE.TextureLoader(manager);
+  let bound = 0;
+  await Promise.all(targets.map(([m, f]) => new Promise((resolve) => {
+    texLoader.load(f.path, (tex) => {
+      tex.name = f.stem;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      m.map = tex;
+      m.color.setRGB(1, 1, 1);                   // 贴图当颜色底，别让 FBX 里的 0.8 默认灰把贴图压暗
+      m.needsUpdate = true;
+      bound++;
+      resolve();
+    }, undefined, () => resolve());              // 单张贴图失败不影响整体，该材质保持原样
+  })));
+  return { bound, total };
 }
 
 /* ---------------- 左侧浏览 ---------------- */
@@ -545,7 +667,7 @@ async function browse() {
         <span class="n">${esc(f.name)}</span><span class="m">${fmtBytes(f.size)}</span>
       </div>`);
     }
-    if (!j.dirs.length && !j.files.length) rows.push('<div class="hint">这个目录里没有子目录或 .glb / .fbx</div>');
+    if (!j.dirs.length && !j.files.length) rows.push('<div class="hint">这个目录里没有子目录或 .glb / .fbx / .vrm</div>');
     el.innerHTML = '<div class="rows">' + rows.join('') + '</div>';
   } catch (e) {
     $('crumb').innerHTML = '';

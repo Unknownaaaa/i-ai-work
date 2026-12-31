@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MDX 模型预览 · _iwork</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  .app { flex: 1; display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+
+  .side { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .side .hd { padding: 10px 12px 8px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .side .hd .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side select { width: 100%; }
+  .side .box { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 6px; }
+  .side .box input { width: 100%; box-sizing: border-box; padding: 6px 9px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); outline: none; }
+  .side .box input:focus { border-color: var(--accent); }
+
+  .crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 12px 8px; font-size: 12px; min-height: 22px; }
+  .crumb button { background: none; border: none; color: var(--accent); cursor: pointer; padding: 1px 3px; border-radius: 4px; font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crumb button:hover { background: var(--panel-2); }
+  .crumb .sep { color: var(--muted); }
+  .crumb .cur { color: var(--text); padding: 1px 3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .side .list { overflow: auto; min-height: 0; flex: 1; }
+  .rows { padding: 0 8px 10px; }
+  .rows .hint { padding: 4px 8px; }
+  .row { display: flex; gap: 9px; align-items: center; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+  .row:hover { background: var(--panel-2); }
+  .row.on { background: rgba(76, 141, 255, .16); }
+  .row .ic { width: 26px; height: 26px; flex: none; border-radius: 7px; background: var(--panel-2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+  .row .nwrap { flex: 1; min-width: 0; }
+  .row .n { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .row .sub { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .stage { position: relative; min-width: 0; min-height: 0; background: #12141a; overflow: hidden; }
+  .stage.light { background: #eef1f6; }
+  #viewport { position: absolute; inset: 0; overflow: hidden; }
+  #viewport canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #viewport canvas.drag { cursor: grabbing; }
+
+  .tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 3; max-width: calc(100% - 24px); align-items: center; }
+  .tools .btn { padding: 6px 10px; font-size: 12px; background: rgba(35, 39, 47, .92); }
+  .tools .btn.on { border-color: var(--accent); color: #a8c6ff; background: rgba(76, 141, 255, .2); }
+  .tools select { width: auto; max-width: 220px; padding: 6px 8px; font-size: 12px; background: rgba(35, 39, 47, .88); border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+  .tools select:disabled { opacity: .45; }
+
+  .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); z-index: 2; pointer-events: none; padding: 24px; }
+  .msg[hidden] { display: none; }
+  .msg.err { color: #ffb4b4; }
+  .msg .box { max-width: 520px; font-size: 13px; line-height: 1.7; }
+
+  .stats { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 3; pointer-events: none; }
+  .chip { background: rgba(29, 32, 38, .88); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 11.5px; color: var(--muted); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .stage.light .chip { background: rgba(255, 255, 255, .9); color: #4b5563; border-color: #d5dae2; }
+  .stage.light .chip b { color: #111827; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/" style="font-size: 13px">← 工具台</a>
+  <h1>MDX 模型预览</h1>
+  <span class="pill" id="state"><span class="dot"></span> 初始化</span>
+  <div class="spacer"></div>
+  <span class="hint" id="current" title=""></span>
+</div>
+
+<div class="app">
+  <aside class="side">
+    <div class="hd"><span>MDX / MDL 模型目录</span><span class="hint" id="count"></span></div>
+    <div class="box">
+      <div id="rootbox" hidden><select id="roots"></select></div>
+      <input id="q" type="search" placeholder="过滤本层目录 / 模型名…" autocomplete="off">
+    </div>
+    <div class="crumb" id="crumb"></div>
+    <div class="list" id="list"><div class="rows"><div class="hint">读取中…</div></div></div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <div id="viewport"><canvas id="cv"></canvas></div>
+
+    <div class="tools">
+      <button class="btn on" id="btnPlay" title="空格">暂停</button>
+      <select id="seq" title="动作序列" disabled><option value="">动作：—</option></select>
+      <select id="speed" title="动画速度">
+        <option value="0.5">速度 0.5×</option>
+        <option value="1" selected>速度 1×</option>
+        <option value="2">速度 2×</option>
+      </select>
+      <select id="team" title="队伍色（队伍色/发光贴图）"></select>
+      <button class="btn" id="btnBg" title="B">背景：暗</button>
+      <button class="btn" id="btnReset" title="R">重置视角</button>
+    </div>
+
+    <div class="msg" id="msg"><div class="box">从左边选一个 .mdx 模型（左键拖拽旋转 · 右键平移 · 滚轮缩放）</div></div>
+    <div class="stats" id="stats"></div>
+  </main>
+</div>
+
+<script src="/static/vendor/mdx-m3-viewer/viewer.min.js"></script>
+<script type="module" src="/static/mdx/app.js"></script>
+</body>
+</html>

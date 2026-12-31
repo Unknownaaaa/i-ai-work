@@ -22,11 +22,15 @@ A local-first AI creation workbench: **one FastAPI backend + one standalone stat
 | Understand & design | Image → prompt | `/interrogate` | Turn images into prompts: tag mode / description mode, batch capable; results can be synced into the tag / description library | Stable |
 | Understand & design | Character sheet | `/character` | Illustration → auto interrogate & sync → front / side / back turnaround → fill in settings + auto color scheme → editable character design sheet, export PDF | Usable |
 | Audio | Audio workshop | `/audio` | Sound effect / short BGM modes, up to 120 seconds; inline player and download | Stable |
-| Assets & preview | Model viewer | `/glb` | GLB / FBX viewer: directory browsing + polygon / material / texture / bone / morph / size info; FBX unit normalization and external textures | Stable |
+| Assets & preview | Model viewer | `/glb` | GLB / FBX / VRM viewer: directory browsing + polygon / material / texture / bone / expression / size info; FBX unit normalization, external textures and auto-matching diffuse textures from a sibling `Textures/` folder by material name; VRM via three-vrm (MToon + spring bones) | Stable |
 | Assets & preview | PMX viewer | `/pmx` | Native MMD rendering (toon material, sphere map); VMD motion and physics support | Stable |
+| Assets & preview | Live2D viewer | `/live2d` | Cubism 3/4 (`.model3.json`) and 2.1 (`.model.json`) viewer: directory browsing + flat catalog search; idle motion, motion / expression switching, physics, zoom & pan (Cubism Core + PixiJS + pixi-live2d-display) | Stable |
+| Assets & preview | Rig 2.5D viewer | `/rig` | Native 2.5D rig viewer compatible with Misakago / LangCore Studio `rig.json` projects (banana-live2d-player engine): scans projects into a character list and reads the sibling `pack.json` for the localized name and render config; expressions, mesh wireframe, dark / light / checker background, cursor follow, wheel zoom, drag pan | Stable |
+| Assets & preview | MDX viewer | `/mdx` | MDX / MDL model viewer (mdx-m3-viewer engine): browse directory by directory (no full index), auto-resolves BLP / TGA / DDS textures in the same folder or subfolders plus team colors, placeholder for missing ones; animation sequences, play / speed, team color 0–15, dark / light background, drag rotate, wheel zoom | Stable |
 | Assets & preview | Model notes | `/models` | Maintain display name, plain-language description and recommendation tier of weight models in one place; dropdowns and launcher counts read from it | Stable |
 | Modeling & lineart | Parametric lineart | `/linespec` | **Under development**: parametric front/side/back lineart and key cross-sections (only a placeholder page for now) | WIP |
 | Modeling & lineart | Base body system | `/base` | **Under development**: parametric procedural base body generation and 3D preview (only a placeholder page for now) | WIP |
+| Modeling & lineart | Weapon workshop | `/weapon` | **Under development**: parametric sword lineart and code-only 3D base mesh sharing one geometry source, single-page linkage (only a placeholder page for now) | WIP |
 
 **The full pipeline**: `Interrogate` (tags / descriptions into DB) → `Text to image` (pick terms from the library) → `Img2img / Inpaint / Outpaint / Control` (editing) → `Character sheet` (illustration → turnaround → design sheet). Every task goes into the SQLite `jobs` table; cards show the job number, history is read back on the same result list (no separate list window).
 
@@ -40,16 +44,16 @@ backend/                 FastAPI backend (port 8800)
   comfy.py               ComfyUI client (upload / prompt / history + idle auto-free watchdog)
   store.py               SQLite storage (tags / descriptions / sync log / jobs / instruction library / model notes / character cards…)
   tools_*.py             per-tool backend modules (interrogate / txt2img / img2img / inpaint / outpaint /
-                         control / character / audio / glb / pmx / models / jobs)
+                         control / character / audio / glb / pmx / live2d / rig / mdx / models / jobs)
   config.json            port, ComfyUI address, model registry & recommendations, browsable model dirs
   config.local.json      local private override (gitignored, optional)
   local_pages.json       optional launcher extra pages (gitignored)
   requirements.txt / run.cmd
 web/                     plain static frontend (no build step)
   index.html  style.css  launcher page (grouped: pipeline / generate / understand & design / audio / assets & preview / modeling & lineart)
-  interrogate/ txt2img/ img2img/ inpaint/ outpaint/ control/ character/ audio/ glb/ pmx/ models/
-  base/placeholder.html  linespec/placeholder.html   placeholder pages for WIP tools
-  vendor/                three.js 0.185 + MMD addons + ammo (local copies, no CDN)
+  interrogate/ txt2img/ img2img/ inpaint/ outpaint/ control/ character/ audio/ glb/ pmx/ live2d/ rig/ mdx/ models/
+  base/placeholder.html  linespec/placeholder.html  weapon/placeholder.html   placeholder pages for WIP tools
+  vendor/                three.js 0.185 + three-vrm + MMD addons + ammo + live2d (PixiJS / pixi-live2d-display / Cubism Core) + banana (banana-live2d-player; local copies, no CDN) + mdx-m3-viewer (mdx-m3-viewer 5.12.0 UMD single file; local copy)
 scripts/check.py         self-check: compile backend + try importing app
 tools/open-launcher.ps1  launcher: starts the backend + opens Chrome in app mode
 启动工具台.cmd            Windows launcher entry (calls open-launcher.ps1)
@@ -78,7 +82,7 @@ python -m venv .venv
 - This repository **does not include ComfyUI**. Install it the official way (with its own Python environment and custom nodes).
 - Its default address is `http://127.0.0.1:8188`; if yours differs, change `comfy.base_url` in `backend/config.json`.
 - If you want this backend to auto-start ComfyUI when it is offline: set `comfy.launcher.comfy_root` to your ComfyUI directory (the backend will start `main.py` with ComfyUI's own `.venv`, writing output to `data/comfy-output`). Set `comfy.autostart` to `false` to disable that.
-- Pages that work without ComfyUI: launcher, Model viewer (`/glb`), PMX viewer (`/pmx`), Model notes (`/models`), and the two WIP placeholder pages.
+- Pages that work without ComfyUI: launcher, Model viewer (`/glb`), PMX viewer (`/pmx`), Live2D viewer (`/live2d`), Rig 2.5D viewer (`/rig`), MDX viewer (`/mdx`), Model notes (`/models`), and the three WIP placeholder pages.
 
 ### 3. Preparing models and nodes
 
@@ -93,7 +97,7 @@ Prepare only what your tools need (you can also set up just one or two pages). T
 | Control `/control` | `control.models`, `control.modes` | Anima-family base models + LLLite patches (`patch` field) + pose LoRA and preprocessing nodes (canny / lineart / depth / pose, see `preprocess`) |
 | Audio `/audio` | `audio.models`, `audio.text_encoder` | Audio model + text encoder (examples: Stable Audio 3 Small dual weights + t5gemma) |
 | Character sheet `/character` | reuses `interrogate` + `txt2img` | Interrogate model + turnaround spec (`turnaround` preset in `txt2img.presets`) |
-| Model viewer / PMX viewer / Model notes | `glbview.roots`, `pmxview.roots` | No ComfyUI needed; browsable directories are whitelisted here (relative paths resolve against the workspace root) |
+| Model viewer / PMX viewer / Live2D viewer / Rig 2.5D viewer / MDX viewer / Model notes | `glbview.roots`, `pmxview.roots`, `live2dview.roots`, `live2dview.catalog_csv`, `rigview.roots`, `mdxview.roots` | No ComfyUI needed; browsable directories are whitelisted here (relative paths resolve against the workspace root); optional `catalog_csv` points to a model list CSV for the searchable Catalog tab; `rigview.roots` points to project dirs containing `rig.json` (searched recursively, skipping `node_modules`/`.git`/`dist` etc.); `mdxview.roots` points to folders holding MDX / MDL models (browsed one directory at a time, no full index) |
 
 Two important points:
 
@@ -109,7 +113,7 @@ Two important points:
 | `comfy.base_url` | ComfyUI address | Default `http://127.0.0.1:8188` |
 | `comfy.autostart` / `comfy.launcher.comfy_root` | Whether to try auto-starting ComfyUI when offline | Set `comfy_root` to your ComfyUI dir; leave `""` if not installed |
 | `comfy.idle_free` | Auto-unload models and free VRAM after 30 s idle | Set `enabled: false` to disable |
-| `glbview.roots` / `pmxview.roots` | Whitelisted directories for the model viewers | Out-of-root requests are rejected; add a line to add a directory |
+| `glbview.roots` / `pmxview.roots` / `live2dview.roots` / `rigview.roots` / `mdxview.roots` | Whitelisted directories for the model viewers | Out-of-root requests are rejected; add a line to add a directory; `live2dview.catalog_csv` is an optional catalog CSV (columns: repo,model,format,entry_path,note) |
 | `interrogate` / `txt2img` / `img2img` / `inpaint` / `outpaint` / `control` / `audio` | Per-tool model registry, default model, parameter ranges, UI plain-language notes | Edit for your machine |
 
 **Local private override**: put fields you want to override into `backend/config.local.json` (gitignored, never committed); the backend recursively merges it over `config.json` at startup, so `config.json` itself can keep following the repository. For example:
@@ -139,7 +143,7 @@ run.cmd
 Open `http://127.0.0.1:8800/` and verify:
 
 1. Top-right pill shows "ComfyUI 在线" (online) or "ComfyUI 未连接" (offline); the footer shows ComfyUI address, free VRAM, and accumulated counts of tags / descriptions / jobs.
-2. Without ComfyUI: open `/glb` or `/pmx` to preview models (put a model directory into `glbview.roots` / `pmxview.roots` first), or open `/models`.
+2. Without ComfyUI: open `/glb`, `/pmx`, `/live2d`, `/rig` or `/mdx` to preview models (put a model directory into `glbview.roots` / `pmxview.roots` / `live2dview.roots` / `rigview.roots` / `mdxview.roots` first), or open `/models`.
 3. With ComfyUI: open `/txt2img`, pick a model **you actually have installed** and generate; a successful card carries a job number `J...` and appears in `/api/jobs`.
 4. After adding new models, click "同步 config" once on `/models` to seed the missing model notes into the database.
 
@@ -169,5 +173,5 @@ All cumulative data goes into SQLite tables in `data/iwork.db` (never JSON files
 ## License
 
 - Project code: [`LICENSE`](LICENSE) (**personal non-commercial license**: you may view and clone it for personal study and research; any commercial use, redistribution or resale is prohibited; keep attribution and notices).
-- Third-party components (three.js / MMD addons / ammo.js / mmd-parser / fflate, etc.): see [`NOTICE`](NOTICE); distributed under their original licenses.
+- Third-party components (three.js / three-vrm / MMD addons / ammo.js / mmd-parser / fflate / PixiJS / pixi-live2d-display / Live2D Cubism Core / banana-live2d-player / mdx-m3-viewer, etc.): see [`NOTICE`](NOTICE); distributed under their original licenses.
 - This project is not affiliated with any model vendor or platform.

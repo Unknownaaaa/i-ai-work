@@ -19,6 +19,22 @@
     ],
     "vmd_dir": ""
   },
+  "live2dview": {
+    "roots": [
+      { "name": "工作区模型库", "path": "data/models" }
+    ],
+    "catalog_csv": ""
+  },
+  "rigview": {
+    "roots": [
+      { "name": "工作区模型库", "path": "data/models" }
+    ]
+  },
+  "mdxview": {
+    "roots": [
+      { "name": "工作区模型库", "path": "data/models" }
+    ]
+  },
   "comfy": {
     "base_url": "http://127.0.0.1:8188",
     "timeout_seconds": 900,
