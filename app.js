@@ -9,6 +9,7 @@ import { GLTFExporter } from './vendor/GLTFExporter.js';
   var grantApi = window.TankGrant && window.TankGrant.grant;
   var bundle = window.TankBundle;
   var cfg = window.TankGrant && window.TankGrant.cfg;
+  var paintLib = (window.TankBundle && window.TankBundle.paint) || (window.TankGrant && window.TankGrant.paint) || null;
 
   function $(id) { return document.getElementById(id); }
   function fmtInt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -75,6 +76,13 @@ import { GLTFExporter } from './vendor/GLTFExporter.js';
     return;
   }
 
+  var paintState = paintLib ? paintLib.normalizePaint(info.paint) : null;
+  var paintDirty = !!(paintLib && paintLib.isDirty(paintState));
+  var partsById = {};
+  if (result.partsMeta) {
+    for (var pi = 0; pi < result.partsMeta.length; pi++) partsById[String(result.partsMeta[pi].id)] = result.partsMeta[pi];
+  }
+
   // ------------------------------------------------------------ GLB builder
   function buildGlb(res) {
     var root = new THREE.Group();
@@ -87,13 +95,26 @@ import { GLTFExporter } from './vendor/GLTFExporter.js';
       parts: res.parts,
       groups: res.groups,
     };
+    if (paintDirty && paintLib) root.userData.paint = paintLib.serializePayload(paintState);
     var groupNodes = new Map();
     var materialNodes = new Map();
-    function materialFor(matKey) {
-      if (materialNodes.has(matKey)) return materialNodes.get(matKey);
-      var spec = cfg.MATERIALS[matKey] || { rgb: [160, 160, 160], metallic: 0.35, roughness: 0.55 };
+    var meshGroups = new Map();
+    function defaultHexOf(matKey) {
+      if (paintLib && paintLib.DEFAULT_HEX && paintLib.DEFAULT_HEX[matKey]) return paintLib.DEFAULT_HEX[matKey];
+      var spec = cfg.MATERIALS[matKey] || { rgb: [160, 160, 160] };
       var rgb = spec.rgb || [160, 160, 160];
-      var colorHex = ((rgb[0] & 255) << 16) | ((rgb[1] & 255) << 8) | (rgb[2] & 255);
+      return '#' + rgb.slice(0, 3).map(function (v) {
+        var c = Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
+        return (c < 16 ? '0' : '') + c.toString(16);
+      }).join('');
+    }
+    function materialFor(matKey, hex) {
+      var useHex = paintLib ? paintLib.normHex(hex) : null;
+      if (!useHex) useHex = defaultHexOf(matKey);
+      var key = matKey + '|' + useHex;
+      if (materialNodes.has(key)) return materialNodes.get(key);
+      var spec = cfg.MATERIALS[matKey] || { rgb: [160, 160, 160], metallic: 0.35, roughness: 0.55 };
+      var colorHex = parseInt(useHex.slice(1), 16);
       var matOpts = {
         color: colorHex,
         metalness: spec.metallic === undefined ? 0.35 : spec.metallic,
@@ -104,30 +125,63 @@ import { GLTFExporter } from './vendor/GLTFExporter.js';
         matOpts.emissiveIntensity = 0.85;
       }
       var mat = new THREE.MeshStandardMaterial(matOpts);
-      mat.name = matKey;
-      materialNodes.set(matKey, mat);
+      mat.name = paintDirty ? (matKey + '_' + useHex.slice(1)) : matKey;
+      materialNodes.set(key, mat);
       return mat;
     }
     for (var i = 0; i < res.meshes.length; i++) {
       var md = res.meshes[i];
-      var gnode = groupNodes.get(md.group);
+      var ranges = md.ranges || [{ id: null, name: '', triStart: 0, tris: md.tris }];
+      for (var ri = 0; ri < ranges.length; ri++) {
+        var r = ranges[ri];
+        var meta = r.id !== null && r.id !== undefined ? partsById[String(r.id)] : null;
+        var hex = paintLib
+          ? (meta ? paintLib.effectivePartHex(paintState, meta) : paintLib.effectiveMatHex(paintState, md.mat))
+          : defaultHexOf(md.mat);
+        var gkey = md.group + '\u0001' + md.mat + '\u0001' + hex;
+        var entry = meshGroups.get(gkey);
+        if (!entry) {
+          entry = { group: md.group, mat: md.mat, hex: hex, posChunks: [], nrmChunks: [], tris: 0 };
+          meshGroups.set(gkey, entry);
+        }
+        var a0 = r.triStart * 9;
+        var a1 = (r.triStart + r.tris) * 9;
+        entry.posChunks.push(md.pos.subarray(a0, a1));
+        entry.nrmChunks.push(md.normals.subarray(a0, a1));
+        entry.tris += r.tris;
+      }
+    }
+    meshGroups.forEach(function (e) {
+      var gnode = groupNodes.get(e.group);
       if (!gnode) {
         gnode = new THREE.Group();
-        gnode.name = md.group;
+        gnode.name = e.group;
         root.add(gnode);
-        groupNodes.set(md.group, gnode);
+        groupNodes.set(e.group, gnode);
+      }
+      var total = 0;
+      for (var ci = 0; ci < e.posChunks.length; ci++) total += e.posChunks[ci].length;
+      var pos = new Float32Array(total);
+      var nrm = new Float32Array(total);
+      var off = 0;
+      for (var cj = 0; cj < e.posChunks.length; cj++) {
+        pos.set(e.posChunks[cj], off);
+        nrm.set(e.nrmChunks[cj], off);
+        off += e.posChunks[cj].length;
       }
       var geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(md.pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(md.normals, 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       geo.computeBoundingBox();
       geo.computeBoundingSphere();
-      var mat = materialFor(md.mat);
+      var mat = materialFor(e.mat, e.hex);
       var mesh = new THREE.Mesh(geo, mat);
-      mesh.name = md.group + '__' + md.mat;
-      mesh.userData = { group: md.group, materialKey: md.mat, triangles: md.tris };
+      var colorTag = paintDirty && paintLib ? paintLib.hexNoHash(e.hex) : '';
+      mesh.name = colorTag ? (e.group + '__' + e.mat + '__' + colorTag) : (e.group + '__' + e.mat);
+      mesh.userData = { group: e.group, materialKey: e.mat, triangles: e.tris };
+      if (colorTag) mesh.userData.color = e.hex;
       gnode.add(mesh);
-    }
+    });
     var exporter = new GLTFExporter();
     return exporter.parseAsync(root, { binary: true }).then(function (out) {
       if (!out || !out.byteLength) throw new Error('空的 GLB 输出');
@@ -192,7 +246,7 @@ import { GLTFExporter } from './vendor/GLTFExporter.js';
         labelMargins: { top: 12, bottom: 12, side: 12 },
       });
       scene.state.labelsOn = false;
-      scene.setModel(result);
+      scene.setModel(result, paintState || undefined);
       scene.setView('tq');
       renderer.setAnimationLoop(function () { scene.tick(Date.now()); });
       return { renderer: renderer, scene: scene, viewer: viewer, measure: measure };

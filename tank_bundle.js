@@ -1727,6 +1727,326 @@ module.exports = {
 };
 
   };
+  __mods["core/paint.js"] = function (module, exports, require) {
+'use strict';
+/* Shared paint / recolor state for the Douyin miniapp, H5 exporter and dev preview.
+ * Same palette, presets and resolution order as the Web /mecha-tank tool:
+ *   part override > group(+material) override > material slot > preset > default.
+ * Stored state is plain JSON so it can be persisted locally and signed into export grants.
+ */
+const cfg = require("core/config.js");
+
+function rgbToHex(rgb) {
+  const list = rgb || [160, 160, 160];
+  return '#' + list.slice(0, 3).map((v) => {
+    const c = Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
+    return (c < 16 ? '0' : '') + c.toString(16);
+  }).join('');
+}
+
+const MAT_SHORT = {
+  armor: '主装甲',
+  armor2: '副装甲',
+  frame: '内构',
+  metal: '金属',
+  accent: '警示',
+  accent2: '涂装',
+  glow: '传感',
+};
+
+const DEFAULT_HEX = {};
+const MAT_SLOTS = [];
+for (const k of cfg.MAT_ORDER) {
+  const spec = cfg.MATERIALS[k] || { rgb: [160, 160, 160], label: k };
+  DEFAULT_HEX[k] = rgbToHex(spec.rgb);
+  MAT_SLOTS.push({
+    id: k,
+    label: spec.label || k,
+    short: MAT_SHORT[k] || k,
+    defaultHex: DEFAULT_HEX[k],
+  });
+}
+
+const COLOR_PRESETS = [
+  { id: 'default', label: '默认 · 钢甲藏蓝', colors: {} },
+  {
+    id: 'desert', label: '沙漠迷彩',
+    colors: {
+      armor: '#d6c39a', armor2: '#8c744f', frame: '#4c4437',
+      metal: '#b4a78d', accent: '#e09a32', accent2: '#a24c2e', glow: '#ffd27a',
+    },
+  },
+  {
+    id: 'forest', label: '丛林迷彩',
+    colors: {
+      armor: '#8a9a70', armor2: '#3f5238', frame: '#2a3127',
+      metal: '#8f9b84', accent: '#d9a53c', accent2: '#a54633', glow: '#9df08a',
+    },
+  },
+  {
+    id: 'winter', label: '雪地数码',
+    colors: {
+      armor: '#e9eef4', armor2: '#9fb1c4', frame: '#4f5a67',
+      metal: '#c4ccd6', accent: '#e6a43a', accent2: '#b74a44', glow: '#7fe0ff',
+    },
+  },
+  {
+    id: 'night', label: '夜色突击',
+    colors: {
+      armor: '#4d5866', armor2: '#202b38', frame: '#11161d',
+      metal: '#6f7a88', accent: '#f2a035', accent2: '#b5382f', glow: '#67e8f9',
+    },
+  },
+  {
+    id: 'parade', label: '仪仗红金',
+    colors: {
+      armor: '#d8cbb4', armor2: '#8f2f27', frame: '#3a2a22',
+      metal: '#c2a35a', accent: '#f0b640', accent2: '#c93a2e', glow: '#ffcf7a',
+    },
+  },
+];
+
+const SWATCHES = [
+  '#d4dce6', '#9aa9bc', '#46566b', '#1f2630',
+  '#30445e', '#d6c39a', '#8c744f', '#3f5238',
+  '#6f8a5a', '#ec982e', '#bc3832', '#e05a47',
+  '#e6c15a', '#3468d6', '#56d6f5', '#8e6cd6',
+];
+
+const PRESET_BY_ID = {};
+for (const p of COLOR_PRESETS) PRESET_BY_ID[p.id] = p;
+
+function normHex(v) {
+  if (typeof v !== 'string') return null;
+  let s = v.trim().toLowerCase();
+  if (!s) return null;
+  if (s.charAt(0) !== '#') s = '#' + s;
+  if (!/^#[0-9a-f]{6}$/.test(s)) return null;
+  return s;
+}
+
+function hexNoHash(v) {
+  const h = normHex(v);
+  return h ? h.slice(1) : '';
+}
+
+function clone(v) {
+  return JSON.parse(JSON.stringify(v));
+}
+
+function defaultPaint() {
+  return { paletteId: 'default', materialColors: {}, groupColors: [], partColors: {} };
+}
+
+function getPreset(id) {
+  return PRESET_BY_ID[id] || COLOR_PRESETS[0];
+}
+
+function presetColors(id) {
+  return getPreset(id).colors || {};
+}
+
+function normalizePaint(raw) {
+  const out = defaultPaint();
+  if (!raw || typeof raw !== 'object') return out;
+  const pid = raw.paletteId !== undefined ? raw.paletteId : raw.pal;
+  if (PRESET_BY_ID[pid]) out.paletteId = pid;
+  const mats = raw.materialColors && typeof raw.materialColors === 'object' ? raw.materialColors : (raw.mat && typeof raw.mat === 'object' ? raw.mat : null);
+  if (mats) {
+    for (const k of cfg.MAT_ORDER) {
+      const h = normHex(mats[k]);
+      if (h) out.materialColors[k] = h;
+    }
+  }
+  const grp = Array.isArray(raw.groupColors) ? raw.groupColors : (Array.isArray(raw.grp) ? raw.grp : []);
+  const seen = {};
+  for (const item of grp) {
+    if (out.groupColors.length >= 96) break;
+    if (!item) continue;
+    let g, m, h;
+    if (Array.isArray(item)) { g = item[0]; m = item[1]; h = item[2]; }
+    else { g = item.g; m = item.m; h = item.h !== undefined ? item.h : item.hex; }
+    if (typeof g !== 'string' || !g || g.length > 64) continue;
+    if (!cfg.MATERIALS[m]) continue;
+    h = normHex(h);
+    if (!h) continue;
+    const key = g + '\u0001' + m;
+    if (seen[key] !== undefined) { out.groupColors[seen[key]].h = h; continue; }
+    seen[key] = out.groupColors.length;
+    out.groupColors.push({ g: g, m: m, h: h });
+  }
+  const pc = raw.partColors && typeof raw.partColors === 'object' ? raw.partColors : (raw.part && typeof raw.part === 'object' ? raw.part : null);
+  if (pc) {
+    const entries = Array.isArray(pc) ? pc : Object.keys(pc).map((k) => ({ id: k, h: pc[k] }));
+    let count = 0;
+    for (const it of entries) {
+      if (count >= 400) break;
+      let id, h;
+      if (Array.isArray(it)) { id = it[0]; h = it[1]; }
+      else if (it && typeof it === 'object') { id = it.id; h = it.h !== undefined ? it.h : it.hex; }
+      else continue;
+      id = String(id);
+      if (!/^\d{1,6}$/.test(id)) continue;
+      h = normHex(h);
+      if (!h) continue;
+      out.partColors[id] = h;
+      count++;
+    }
+  }
+  return out;
+}
+
+function hasBlockOverrides(p) {
+  if (!p) return false;
+  return !!((p.groupColors && p.groupColors.length) || (p.partColors && Object.keys(p.partColors).length));
+}
+
+function clearBlockOverrides(p) {
+  const n = normalizePaint(p);
+  n.groupColors = [];
+  n.partColors = {};
+  return n;
+}
+
+function isDirty(p) {
+  const n = normalizePaint(p);
+  return n.paletteId !== 'default' || Object.keys(n.materialColors).length > 0 || hasBlockOverrides(n);
+}
+
+function effectiveMatHex(p, matKey) {
+  const n = p || defaultPaint();
+  if (n.materialColors && n.materialColors[matKey]) return n.materialColors[matKey];
+  const preset = presetColors(n.paletteId);
+  const ph = normHex(preset[matKey]);
+  if (ph) return ph;
+  return DEFAULT_HEX[matKey] || '#888888';
+}
+
+function findGroupRule(p, part) {
+  if (!p || !p.groupColors) return null;
+  for (let i = p.groupColors.length - 1; i >= 0; i--) {
+    const r = p.groupColors[i];
+    if (r.g === part.group && r.m === part.mat) return r.h;
+  }
+  return null;
+}
+
+function effectivePartHex(p, part) {
+  if (!part) return '#888888';
+  const n = p || defaultPaint();
+  const k = String(part.id);
+  if (n.partColors && n.partColors[k]) return n.partColors[k];
+  const gh = findGroupRule(n, part);
+  if (gh) return gh;
+  return effectiveMatHex(n, part.mat);
+}
+
+function choosePalette(p, id) {
+  const pid = PRESET_BY_ID[id] ? id : 'default';
+  return { paletteId: pid, materialColors: {}, groupColors: [], partColors: {} };
+}
+
+function setMaterialColorSlot(p, matKey, hex, partsMeta) {
+  const h = normHex(hex);
+  const n = normalizePaint(p);
+  if (!cfg.MATERIALS[matKey] || !h) return n;
+  n.materialColors[matKey] = h;
+  n.groupColors = n.groupColors.filter((r) => r.m !== matKey);
+  if (Array.isArray(partsMeta) && partsMeta.length) {
+    const ids = {};
+    for (const prt of partsMeta) if (prt.mat === matKey) ids[String(prt.id)] = true;
+    for (const id of Object.keys(n.partColors)) if (ids[id]) delete n.partColors[id];
+  }
+  return n;
+}
+
+function applyPartColor(p, part, scope, hex, partsMeta) {
+  const h = normHex(hex);
+  const n = normalizePaint(p);
+  if (!part || !h) return n;
+  const id = String(part.id);
+  if (scope === 'mat') return setMaterialColorSlot(n, part.mat, h, partsMeta);
+  if (scope === 'group') {
+    if (Array.isArray(partsMeta) && partsMeta.length) {
+      for (const prt of partsMeta) {
+        if (prt.group === part.group && prt.mat === part.mat) delete n.partColors[String(prt.id)];
+      }
+    } else {
+      delete n.partColors[id];
+    }
+    n.groupColors = n.groupColors.filter((r) => !(r.g === part.group && r.m === part.mat));
+    n.groupColors.push({ g: part.group, m: part.mat, h: h });
+    return n;
+  }
+  n.partColors[id] = h;
+  return n;
+}
+
+function serializePayload(p) {
+  const n = normalizePaint(p);
+  const c = {};
+  if (n.paletteId !== 'default') c.pal = n.paletteId;
+  const mat = {};
+  let anyMat = false;
+  for (const k of Object.keys(n.materialColors)) {
+    mat[k] = hexNoHash(n.materialColors[k]);
+    anyMat = true;
+  }
+  if (anyMat) c.mat = mat;
+  if (n.groupColors.length) c.grp = n.groupColors.map((r) => [r.g, r.m, hexNoHash(r.h)]);
+  const partIds = Object.keys(n.partColors);
+  if (partIds.length) {
+    const pm = {};
+    for (const id of partIds) pm[id] = hexNoHash(n.partColors[id]);
+    c.part = pm;
+  }
+  if (!c.pal && !c.mat && !c.grp && !c.part) return null;
+  return c;
+}
+
+function fromPayload(c) {
+  if (!c || typeof c !== 'object') return defaultPaint();
+  return normalizePaint({ paletteId: c.pal, materialColors: c.mat, groupColors: c.grp, partColors: c.part });
+}
+
+function serializeLocal(p) {
+  const n = normalizePaint(p);
+  return { paletteId: n.paletteId, materialColors: n.materialColors };
+}
+
+function pushUndo(undoList, p) {
+  undoList.push(clone(normalizePaint(p)));
+  if (undoList.length > 40) undoList.shift();
+}
+
+module.exports = {
+  MAT_SLOTS,
+  MAT_SHORT,
+  DEFAULT_HEX,
+  COLOR_PRESETS,
+  SWATCHES,
+  normHex,
+  hexNoHash,
+  clone,
+  defaultPaint,
+  getPreset,
+  presetColors,
+  normalizePaint,
+  hasBlockOverrides,
+  clearBlockOverrides,
+  isDirty,
+  effectiveMatHex,
+  effectivePartHex,
+  choosePalette,
+  setMaterialColorSlot,
+  applyPartColor,
+  serializePayload,
+  fromPayload,
+  serializeLocal,
+  pushUndo,
+};
+
+  };
   __mods["core/tank.js"] = function (module, exports, require) {
 'use strict';
 /* Pure-JS tank geometry core — direct port of backend/tank_assembly/*.py.
@@ -2478,23 +2798,42 @@ function buildTank(rawParams, rawSlots) {
   const matsUsed = {};
   const grouped = new Map();
   const groupBounds = {};
-  for (const p of parts) {
+  const partsMeta = [];
+  for (let pi = 0; pi < parts.length; pi++) {
+    const p = parts[pi];
     const pos = p.mesh.pos;
+    let pMinX = Infinity, pMinY = Infinity, pMinZ = Infinity;
+    let pMaxX = -Infinity, pMaxY = -Infinity, pMaxZ = -Infinity;
     for (let i = 0; i < pos.length; i += 3) {
-      pos[i] += shiftX; pos[i + 1] += shiftY; pos[i + 2] += shiftZ;
+      const x = pos[i] + shiftX, y = pos[i + 1] + shiftY, z = pos[i + 2] + shiftZ;
+      pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
+      if (x < pMinX) pMinX = x; if (x > pMaxX) pMaxX = x;
+      if (y < pMinY) pMinY = y; if (y > pMaxY) pMaxY = y;
+      if (z < pMinZ) pMinZ = z; if (z > pMaxZ) pMaxZ = z;
     }
     const t = pos.length / 9;
     tris += t;
     matsUsed[p.mat] = true;
     const gid = showroomGroup(p);
     p.group = gid;
+    const main = cfg.mainPartOfGroup(gid);
+    partsMeta.push({
+      id: pi,
+      name: p.name,
+      group: gid,
+      main: main,
+      mat: p.mat,
+      tris: t,
+      bounds: { min: [pMinX, pMinY, pMinZ], max: [pMaxX, pMaxY, pMaxZ] },
+    });
     const key = gid + '\u0001' + p.mat;
     let entry = grouped.get(key);
     if (!entry) {
-      entry = { group: gid, mat: p.mat, chunks: [], tris: 0 };
+      entry = { group: gid, mat: p.mat, chunks: [], ranges: [], tris: 0 };
       grouped.set(key, entry);
     }
     entry.chunks.push(pos);
+    entry.ranges.push({ id: pi, name: p.name, triStart: entry.tris, tris: t });
     entry.tris += t;
 
     // group bounds for label anchor & highlight boxes
@@ -2526,6 +2865,7 @@ function buildTank(rawParams, rawSlots) {
         pos,
         normals: hs.flatNormals(pos),
         tris: total / 9,
+        ranges: entry.ranges,
       });
     }
   }
@@ -2562,6 +2902,7 @@ function buildTank(rawParams, rawSlots) {
     groups,
     groupMeshes: meshes.length,
     meshes,
+    partsMeta,
     groupBounds,
     bounds: { min: [minX + shiftX, minY + shiftY, minZ + shiftZ], max: [maxX + shiftX, maxY + shiftY, maxZ + shiftZ] },
     groundY: 0,
@@ -2578,6 +2919,7 @@ module.exports = { buildTank, recipeForSlots, showroomGroup };
  * plus a renderer instance; no DOM assumptions.
  */
 const cfg = require("core/config.js");
+const paintLib = require("core/paint.js");
 
 const PART_COLORS = {
   hull: '#8fb4e8',
@@ -2652,6 +2994,7 @@ function createShowroom(THREE, renderer, opts) {
     shade: 'mat',
     labelsOn: true,
     highlight: null,
+    paintPickId: null,
     explodeTarget: 0,
     explodeCur: 0,
     lastFramedE: 0,
@@ -2672,6 +3015,9 @@ function createShowroom(THREE, renderer, opts) {
   let tank = null;
   let scene, camera, modelRoot = null, meshes = [], groupObjects = {}, labels = [], groupBoxes = {};
   let floorGroup = null, grid = null, selLine = null;
+  let paintState = paintLib.defaultPaint();
+  let partsMeta = [];
+  let partsById = {};
   let fit = { size: new THREE.Vector3(1, 1, 1), frame: null, dist: 3, center: new THREE.Vector3(0, 0.6, 0) };
   const clayMat = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, roughness: 0.64, metalness: 0.0, side: THREE.DoubleSide });
   const wireMat = new THREE.MeshBasicMaterial({ color: 0x8cc8ff, wireframe: true, transparent: true, opacity: 0.86, side: THREE.DoubleSide });
@@ -2754,21 +3100,31 @@ function createShowroom(THREE, renderer, opts) {
     groupBoxes = {};
     labels = [];
     state.highlight = null;
+    state.paintPickId = null;
     selLine.visible = false;
   }
 
-  function makeMaterial(matKey, mat) {
-    const spec = cfg.MATERIALS[matKey] || cfg.MATERIALS.armor;
+  function hexInt(hex) {
+    const h = paintLib.normHex(hex);
+    return h ? parseInt(h.slice(1), 16) : 0x888888;
+  }
+
+  function makeMaterial(matKey, mat, hexOverride) {
+    const spec = mat || cfg.MATERIALS[matKey] || cfg.MATERIALS.armor;
+    const defHex = paintLib.DEFAULT_HEX[matKey] || '#888888';
+    const hex = paintLib.normHex(hexOverride) || defHex;
+    const colorHex = hexInt(hex);
     const params = {
-      color: hexFromRgb(spec.rgb),
+      color: colorHex,
       metalness: spec.metallic,
       roughness: spec.roughness,
       side: THREE.DoubleSide,
       envMapIntensity: 1.0,
     };
     if (spec.glow) {
-      params.emissive = hexFromRgb([30, 130, 168]);
-      params.emissiveIntensity = 0.55;
+      const isDefaultGlow = hex === defHex;
+      params.emissive = isDefaultGlow ? hexFromRgb([30, 130, 168]) : colorHex;
+      params.emissiveIntensity = isDefaultGlow ? 0.55 : 0.85;
     }
     return new THREE.MeshStandardMaterial(params);
   }
@@ -2918,7 +3274,29 @@ function createShowroom(THREE, renderer, opts) {
   }
 
   function updateSelection() {
-    if (!state.highlight || !tank) { selLine.visible = false; return; }
+    if (!tank) { selLine.visible = false; return; }
+    if (state.paintPickId !== null && state.paintPickId !== undefined) {
+      const pm = partsById[String(state.paintPickId)];
+      if (pm && pm.bounds) {
+        const b = pm.bounds;
+        const off = cfg.explodeVec(pm.group);
+        const e = state.explodeCur;
+        const dx = off[0] * e, dy = off[1] * e, dz = off[2] * e;
+        selLine.position.set(
+          (b.min[0] + b.max[0]) / 2 + dx,
+          (b.min[1] + b.max[1]) / 2 + dy,
+          (b.min[2] + b.max[2]) / 2 + dz,
+        );
+        selLine.scale.set(
+          Math.max(0.05, b.max[0] - b.min[0] + 0.10),
+          Math.max(0.05, b.max[1] - b.min[1] + 0.10),
+          Math.max(0.05, b.max[2] - b.min[2] + 0.10),
+        );
+        selLine.visible = true;
+        return;
+      }
+    }
+    if (!state.highlight) { selLine.visible = false; return; }
     let any = false;
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     const e = state.explodeCur;
@@ -2997,33 +3375,105 @@ function createShowroom(THREE, renderer, opts) {
     }
   }
 
-  function setModel(result) {
-    clearModel();
-    tank = result;
+  function rebuildMeshes(usePaint) {
+    if (!tank) return;
+    paintState = paintLib.normalizePaint(usePaint || paintState);
+    if (modelRoot) {
+      scene.remove(modelRoot);
+      disposeObject(modelRoot);
+      modelRoot = null;
+    }
+    meshes = [];
     modelRoot = new THREE.Group();
-    for (const md of result.meshes) {
+    const grouped = new Map();
+    for (const src of tank.meshes) {
+      const ranges = src.ranges || [{ id: null, name: '', triStart: 0, tris: src.tris }];
+      for (const r of ranges) {
+        const meta = r.id !== null && r.id !== undefined ? partsById[String(r.id)] : null;
+        const hex = meta ? paintLib.effectivePartHex(paintState, meta) : paintLib.effectiveMatHex(paintState, src.mat);
+        const key = src.group + '\u0001' + src.mat + '\u0001' + hex;
+        let e = grouped.get(key);
+        if (!e) {
+          e = { group: src.group, main: src.main, mat: src.mat, hex: hex, posChunks: [], nrmChunks: [], ranges: [], tris: 0 };
+          grouped.set(key, e);
+        }
+        const a0 = r.triStart * 9;
+        const a1 = (r.triStart + r.tris) * 9;
+        e.posChunks.push(src.pos.subarray(a0, a1));
+        e.nrmChunks.push(src.normals.subarray(a0, a1));
+        e.ranges.push({ id: r.id, name: r.name, triStart: e.tris, tris: r.tris });
+        e.tris += r.tris;
+      }
+    }
+    for (const e of grouped.values()) {
+      let total = 0;
+      for (const c of e.posChunks) total += c.length;
+      const pos = new Float32Array(total);
+      const nrm = new Float32Array(total);
+      let off = 0;
+      for (let i = 0; i < e.posChunks.length; i++) {
+        pos.set(e.posChunks[i], off);
+        nrm.set(e.nrmChunks[i], off);
+        off += e.posChunks[i].length;
+      }
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(md.pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(md.normals, 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       geo.computeBoundingSphere();
-      const mat = makeMaterial(md.mat, cfg.MATERIALS[md.mat]);
+      const mat = makeMaterial(e.mat, cfg.MATERIALS[e.mat], e.hex);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
+      const spec = cfg.MATERIALS[e.mat];
       mesh.userData = {
-        group: md.group,
-        main: md.main,
-        matKey: md.mat,
+        group: e.group,
+        main: e.main,
+        matKey: e.mat,
         origMat: mat,
         baseEmissive: mat.emissive ? mat.emissive.clone() : null,
         baseEmissiveIntensity: mat.emissiveIntensity,
         baseToneMapped: mat.toneMapped,
-        off: cfg.explodeVec(md.group),
+        isGlow: !!(spec && spec.glow),
+        off: cfg.explodeVec(e.group),
+        ranges: e.ranges,
       };
       modelRoot.add(mesh);
       meshes.push(mesh);
-      if (!groupObjects[md.group]) groupObjects[md.group] = md.group;
     }
     scene.add(modelRoot);
+    applyExplodeToMeshes();
+    applyShade();
+    refreshHighlightMat();
+  }
+
+  function setPaint(usePaint) {
+    if (!tank) {
+      paintState = paintLib.normalizePaint(usePaint);
+      return;
+    }
+    paintState = paintLib.normalizePaint(usePaint);
+    const pickId = state.paintPickId;
+    rebuildMeshes(paintState);
+    state.paintPickId = pickId;
+    updateSelection();
+  }
+
+  function setPaintPick(partId) {
+    state.paintPickId = (partId === null || partId === undefined) ? null : partId;
+    updateSelection();
+  }
+
+  function setModel(result, usePaint) {
+    clearModel();
+    tank = result;
+    partsMeta = result.partsMeta || [];
+    partsById = {};
+    for (const pm of partsMeta) partsById[String(pm.id)] = pm;
+    if (usePaint !== undefined) paintState = paintLib.normalizePaint(usePaint);
+    else paintState = paintLib.normalizePaint(paintState);
+    groupObjects = {};
+    for (const md of result.meshes) {
+      if (!groupObjects[md.group]) groupObjects[md.group] = md.group;
+    }
     groupBoxes = result.groupBounds;
     fit.size.set(result.size.x, result.size.y, result.size.z);
     setFloor(result.size.x, result.size.z);
@@ -3031,8 +3481,7 @@ function createShowroom(THREE, renderer, opts) {
     // Reset explode target only on first load; param rebuilds keep current explode setting.
     if (state.explodeTarget == null) state.explodeTarget = 0;
     state.explodeCur = state.explodeTarget;
-    applyExplodeToMeshes();
-    applyShade();
+    rebuildMeshes(paintState);
     fit.frame = showroomFrame(state.explodeCur);
     fit.center.set(0, showroomCenterY(state.explodeCur), 0);
     if (!state.hasModel) {
@@ -3090,7 +3539,7 @@ function createShowroom(THREE, renderer, opts) {
     if (tank) {
       if (Math.abs(state.explodeCur - state.lastFramedE) > 1e-4) applyShowroomFraming(state.explodeCur, null);
       applyExplodeToMeshes();
-      if (state.highlight) updateSelection();
+      if (state.highlight || state.paintPickId !== null) updateSelection();
       computeLabels(now);
       const shown = Math.round(state.explodeCur * 100);
       if (state.onExplode && shown !== state.lastExplodeNotify) {
@@ -3128,15 +3577,47 @@ function createShowroom(THREE, renderer, opts) {
     setCameraFromDir(dir, nr, fit.center);
   }
 
-  function pick(clientX, clientY) {
+  function rayHit(clientX, clientY) {
     if (!tank || !meshes.length) return null;
     ndc.x = (clientX / state.width) * 2 - 1;
     ndc.y = -(clientY / state.height) * 2 + 1;
     camera.updateMatrixWorld();
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(meshes, false);
-    if (!hits.length) return null;
-    return hits[0].object.userData.main || null;
+    return hits.length ? hits[0] : null;
+  }
+
+  function pick(clientX, clientY) {
+    const h = rayHit(clientX, clientY);
+    return h && h.object && h.object.userData ? (h.object.userData.main || null) : null;
+  }
+
+  function pickPart(clientX, clientY) {
+    const h = rayHit(clientX, clientY);
+    if (!h || !h.object || !h.object.userData) return null;
+    const ranges = h.object.userData.ranges || [];
+    const fi = typeof h.faceIndex === 'number' ? h.faceIndex : -1;
+    let meta = null;
+    if (fi >= 0) {
+      for (const r of ranges) {
+        if (fi >= r.triStart && fi < r.triStart + r.tris) {
+          meta = partsById[String(r.id)];
+          break;
+        }
+      }
+    }
+    if (!meta && ranges.length) meta = partsById[String(ranges[0].id)];
+    if (!meta) return null;
+    const spec = cfg.MATERIALS[meta.mat];
+    return {
+      id: meta.id,
+      name: meta.name,
+      group: meta.group,
+      main: meta.main,
+      mat: meta.mat,
+      matLabel: spec ? spec.label : meta.mat,
+      hex: paintLib.effectivePartHex(paintState, meta),
+    };
   }
 
   function resize(w, h, dpr) {
@@ -3170,6 +3651,7 @@ function createShowroom(THREE, renderer, opts) {
     get model() { return tank; },
     get meshes() { return meshes; },
     setModel, setView, setShade, setHighlight, setExplodeTarget,
+    setPaint, setPaintPick, pickPart,
     startDemo, cancelDemo, tick, rotateBy, zoomBy, pick, resize, setSafeArea, dispose,
   };
 }
@@ -3177,5 +3659,5 @@ function createShowroom(THREE, renderer, opts) {
 module.exports = { createShowroom, PART_COLORS };
 
   };
-  window.TankBundle = { core: __req('core/tank.js'), cfg: __req('core/config.js'), scene: __req('scene/tank_scene.js') };
+  window.TankBundle = { core: __req('core/tank.js'), cfg: __req('core/config.js'), paint: __req('core/paint.js'), scene: __req('scene/tank_scene.js') };
 })();

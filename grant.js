@@ -235,6 +235,326 @@ module.exports = {
 };
 
   };
+  __mods["core/paint.js"] = function (module, exports, require) {
+'use strict';
+/* Shared paint / recolor state for the Douyin miniapp, H5 exporter and dev preview.
+ * Same palette, presets and resolution order as the Web /mecha-tank tool:
+ *   part override > group(+material) override > material slot > preset > default.
+ * Stored state is plain JSON so it can be persisted locally and signed into export grants.
+ */
+const cfg = require("core/config.js");
+
+function rgbToHex(rgb) {
+  const list = rgb || [160, 160, 160];
+  return '#' + list.slice(0, 3).map((v) => {
+    const c = Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
+    return (c < 16 ? '0' : '') + c.toString(16);
+  }).join('');
+}
+
+const MAT_SHORT = {
+  armor: '主装甲',
+  armor2: '副装甲',
+  frame: '内构',
+  metal: '金属',
+  accent: '警示',
+  accent2: '涂装',
+  glow: '传感',
+};
+
+const DEFAULT_HEX = {};
+const MAT_SLOTS = [];
+for (const k of cfg.MAT_ORDER) {
+  const spec = cfg.MATERIALS[k] || { rgb: [160, 160, 160], label: k };
+  DEFAULT_HEX[k] = rgbToHex(spec.rgb);
+  MAT_SLOTS.push({
+    id: k,
+    label: spec.label || k,
+    short: MAT_SHORT[k] || k,
+    defaultHex: DEFAULT_HEX[k],
+  });
+}
+
+const COLOR_PRESETS = [
+  { id: 'default', label: '默认 · 钢甲藏蓝', colors: {} },
+  {
+    id: 'desert', label: '沙漠迷彩',
+    colors: {
+      armor: '#d6c39a', armor2: '#8c744f', frame: '#4c4437',
+      metal: '#b4a78d', accent: '#e09a32', accent2: '#a24c2e', glow: '#ffd27a',
+    },
+  },
+  {
+    id: 'forest', label: '丛林迷彩',
+    colors: {
+      armor: '#8a9a70', armor2: '#3f5238', frame: '#2a3127',
+      metal: '#8f9b84', accent: '#d9a53c', accent2: '#a54633', glow: '#9df08a',
+    },
+  },
+  {
+    id: 'winter', label: '雪地数码',
+    colors: {
+      armor: '#e9eef4', armor2: '#9fb1c4', frame: '#4f5a67',
+      metal: '#c4ccd6', accent: '#e6a43a', accent2: '#b74a44', glow: '#7fe0ff',
+    },
+  },
+  {
+    id: 'night', label: '夜色突击',
+    colors: {
+      armor: '#4d5866', armor2: '#202b38', frame: '#11161d',
+      metal: '#6f7a88', accent: '#f2a035', accent2: '#b5382f', glow: '#67e8f9',
+    },
+  },
+  {
+    id: 'parade', label: '仪仗红金',
+    colors: {
+      armor: '#d8cbb4', armor2: '#8f2f27', frame: '#3a2a22',
+      metal: '#c2a35a', accent: '#f0b640', accent2: '#c93a2e', glow: '#ffcf7a',
+    },
+  },
+];
+
+const SWATCHES = [
+  '#d4dce6', '#9aa9bc', '#46566b', '#1f2630',
+  '#30445e', '#d6c39a', '#8c744f', '#3f5238',
+  '#6f8a5a', '#ec982e', '#bc3832', '#e05a47',
+  '#e6c15a', '#3468d6', '#56d6f5', '#8e6cd6',
+];
+
+const PRESET_BY_ID = {};
+for (const p of COLOR_PRESETS) PRESET_BY_ID[p.id] = p;
+
+function normHex(v) {
+  if (typeof v !== 'string') return null;
+  let s = v.trim().toLowerCase();
+  if (!s) return null;
+  if (s.charAt(0) !== '#') s = '#' + s;
+  if (!/^#[0-9a-f]{6}$/.test(s)) return null;
+  return s;
+}
+
+function hexNoHash(v) {
+  const h = normHex(v);
+  return h ? h.slice(1) : '';
+}
+
+function clone(v) {
+  return JSON.parse(JSON.stringify(v));
+}
+
+function defaultPaint() {
+  return { paletteId: 'default', materialColors: {}, groupColors: [], partColors: {} };
+}
+
+function getPreset(id) {
+  return PRESET_BY_ID[id] || COLOR_PRESETS[0];
+}
+
+function presetColors(id) {
+  return getPreset(id).colors || {};
+}
+
+function normalizePaint(raw) {
+  const out = defaultPaint();
+  if (!raw || typeof raw !== 'object') return out;
+  const pid = raw.paletteId !== undefined ? raw.paletteId : raw.pal;
+  if (PRESET_BY_ID[pid]) out.paletteId = pid;
+  const mats = raw.materialColors && typeof raw.materialColors === 'object' ? raw.materialColors : (raw.mat && typeof raw.mat === 'object' ? raw.mat : null);
+  if (mats) {
+    for (const k of cfg.MAT_ORDER) {
+      const h = normHex(mats[k]);
+      if (h) out.materialColors[k] = h;
+    }
+  }
+  const grp = Array.isArray(raw.groupColors) ? raw.groupColors : (Array.isArray(raw.grp) ? raw.grp : []);
+  const seen = {};
+  for (const item of grp) {
+    if (out.groupColors.length >= 96) break;
+    if (!item) continue;
+    let g, m, h;
+    if (Array.isArray(item)) { g = item[0]; m = item[1]; h = item[2]; }
+    else { g = item.g; m = item.m; h = item.h !== undefined ? item.h : item.hex; }
+    if (typeof g !== 'string' || !g || g.length > 64) continue;
+    if (!cfg.MATERIALS[m]) continue;
+    h = normHex(h);
+    if (!h) continue;
+    const key = g + '\u0001' + m;
+    if (seen[key] !== undefined) { out.groupColors[seen[key]].h = h; continue; }
+    seen[key] = out.groupColors.length;
+    out.groupColors.push({ g: g, m: m, h: h });
+  }
+  const pc = raw.partColors && typeof raw.partColors === 'object' ? raw.partColors : (raw.part && typeof raw.part === 'object' ? raw.part : null);
+  if (pc) {
+    const entries = Array.isArray(pc) ? pc : Object.keys(pc).map((k) => ({ id: k, h: pc[k] }));
+    let count = 0;
+    for (const it of entries) {
+      if (count >= 400) break;
+      let id, h;
+      if (Array.isArray(it)) { id = it[0]; h = it[1]; }
+      else if (it && typeof it === 'object') { id = it.id; h = it.h !== undefined ? it.h : it.hex; }
+      else continue;
+      id = String(id);
+      if (!/^\d{1,6}$/.test(id)) continue;
+      h = normHex(h);
+      if (!h) continue;
+      out.partColors[id] = h;
+      count++;
+    }
+  }
+  return out;
+}
+
+function hasBlockOverrides(p) {
+  if (!p) return false;
+  return !!((p.groupColors && p.groupColors.length) || (p.partColors && Object.keys(p.partColors).length));
+}
+
+function clearBlockOverrides(p) {
+  const n = normalizePaint(p);
+  n.groupColors = [];
+  n.partColors = {};
+  return n;
+}
+
+function isDirty(p) {
+  const n = normalizePaint(p);
+  return n.paletteId !== 'default' || Object.keys(n.materialColors).length > 0 || hasBlockOverrides(n);
+}
+
+function effectiveMatHex(p, matKey) {
+  const n = p || defaultPaint();
+  if (n.materialColors && n.materialColors[matKey]) return n.materialColors[matKey];
+  const preset = presetColors(n.paletteId);
+  const ph = normHex(preset[matKey]);
+  if (ph) return ph;
+  return DEFAULT_HEX[matKey] || '#888888';
+}
+
+function findGroupRule(p, part) {
+  if (!p || !p.groupColors) return null;
+  for (let i = p.groupColors.length - 1; i >= 0; i--) {
+    const r = p.groupColors[i];
+    if (r.g === part.group && r.m === part.mat) return r.h;
+  }
+  return null;
+}
+
+function effectivePartHex(p, part) {
+  if (!part) return '#888888';
+  const n = p || defaultPaint();
+  const k = String(part.id);
+  if (n.partColors && n.partColors[k]) return n.partColors[k];
+  const gh = findGroupRule(n, part);
+  if (gh) return gh;
+  return effectiveMatHex(n, part.mat);
+}
+
+function choosePalette(p, id) {
+  const pid = PRESET_BY_ID[id] ? id : 'default';
+  return { paletteId: pid, materialColors: {}, groupColors: [], partColors: {} };
+}
+
+function setMaterialColorSlot(p, matKey, hex, partsMeta) {
+  const h = normHex(hex);
+  const n = normalizePaint(p);
+  if (!cfg.MATERIALS[matKey] || !h) return n;
+  n.materialColors[matKey] = h;
+  n.groupColors = n.groupColors.filter((r) => r.m !== matKey);
+  if (Array.isArray(partsMeta) && partsMeta.length) {
+    const ids = {};
+    for (const prt of partsMeta) if (prt.mat === matKey) ids[String(prt.id)] = true;
+    for (const id of Object.keys(n.partColors)) if (ids[id]) delete n.partColors[id];
+  }
+  return n;
+}
+
+function applyPartColor(p, part, scope, hex, partsMeta) {
+  const h = normHex(hex);
+  const n = normalizePaint(p);
+  if (!part || !h) return n;
+  const id = String(part.id);
+  if (scope === 'mat') return setMaterialColorSlot(n, part.mat, h, partsMeta);
+  if (scope === 'group') {
+    if (Array.isArray(partsMeta) && partsMeta.length) {
+      for (const prt of partsMeta) {
+        if (prt.group === part.group && prt.mat === part.mat) delete n.partColors[String(prt.id)];
+      }
+    } else {
+      delete n.partColors[id];
+    }
+    n.groupColors = n.groupColors.filter((r) => !(r.g === part.group && r.m === part.mat));
+    n.groupColors.push({ g: part.group, m: part.mat, h: h });
+    return n;
+  }
+  n.partColors[id] = h;
+  return n;
+}
+
+function serializePayload(p) {
+  const n = normalizePaint(p);
+  const c = {};
+  if (n.paletteId !== 'default') c.pal = n.paletteId;
+  const mat = {};
+  let anyMat = false;
+  for (const k of Object.keys(n.materialColors)) {
+    mat[k] = hexNoHash(n.materialColors[k]);
+    anyMat = true;
+  }
+  if (anyMat) c.mat = mat;
+  if (n.groupColors.length) c.grp = n.groupColors.map((r) => [r.g, r.m, hexNoHash(r.h)]);
+  const partIds = Object.keys(n.partColors);
+  if (partIds.length) {
+    const pm = {};
+    for (const id of partIds) pm[id] = hexNoHash(n.partColors[id]);
+    c.part = pm;
+  }
+  if (!c.pal && !c.mat && !c.grp && !c.part) return null;
+  return c;
+}
+
+function fromPayload(c) {
+  if (!c || typeof c !== 'object') return defaultPaint();
+  return normalizePaint({ paletteId: c.pal, materialColors: c.mat, groupColors: c.grp, partColors: c.part });
+}
+
+function serializeLocal(p) {
+  const n = normalizePaint(p);
+  return { paletteId: n.paletteId, materialColors: n.materialColors };
+}
+
+function pushUndo(undoList, p) {
+  undoList.push(clone(normalizePaint(p)));
+  if (undoList.length > 40) undoList.shift();
+}
+
+module.exports = {
+  MAT_SLOTS,
+  MAT_SHORT,
+  DEFAULT_HEX,
+  COLOR_PRESETS,
+  SWATCHES,
+  normHex,
+  hexNoHash,
+  clone,
+  defaultPaint,
+  getPreset,
+  presetColors,
+  normalizePaint,
+  hasBlockOverrides,
+  clearBlockOverrides,
+  isDirty,
+  effectiveMatHex,
+  effectivePartHex,
+  choosePalette,
+  setMaterialColorSlot,
+  applyPartColor,
+  serializePayload,
+  fromPayload,
+  serializeLocal,
+  pushUndo,
+};
+
+  };
   __mods["core/export_grant.js"] = function (module, exports, require) {
 'use strict';
 /* Export grant codec + lightweight anti-abuse limits, shared by the Douyin miniapp and the
@@ -243,6 +563,7 @@ module.exports = {
  * They are not a substitute for server-side risk control.
  */
 const cfg = require("core/config.js");
+const paintLib = require("core/paint.js");
 
 const EXPORT_PAGE_URL = 'https://unknownaaaa.github.io/i-ai-work/';
 
@@ -443,6 +764,9 @@ function createGrant(opts) {
     exp: now + ttlMs,
     jti: jti,
   };
+  const paint = paintLib.normalizePaint(opts.paint);
+  const compactPaint = paintLib.serializePayload(paint);
+  if (compactPaint) payload.c = compactPaint;
   const b64 = b64uEncodeUtf8(JSON.stringify(payload));
   const token = b64 + '.' + signPayloadB64(b64);
   return {
@@ -453,11 +777,12 @@ function createGrant(opts) {
     ttlMs: ttlMs,
     params: params,
     turret: turret,
+    paint: paint,
   };
 }
 
 function verifyToken(token, now) {
-  if (typeof token !== 'string' || token.length === 0 || token.length > 4096) return fail('format');
+  if (typeof token !== 'string' || token.length === 0 || token.length > 16384) return fail('format');
   const parts = token.split('.');
   if (parts.length !== 2) return fail('format');
   const b64 = parts[0], sig = parts[1];
@@ -478,6 +803,7 @@ function verifyToken(token, now) {
   const nowMs = Number(now);
   if (!isFinite(exp) || !isFinite(issuedAt) || !isFinite(nowMs)) return fail('invalid');
   if (typeof payload.jti !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(payload.jti)) return fail('invalid');
+  if (payload.c !== undefined && (!payload.c || typeof payload.c !== 'object' || Array.isArray(payload.c))) return fail('invalid');
   if (nowMs >= exp) return fail('expired', { exp: exp });
   // Signed grants are short-lived. Reject an implausibly long lifetime outright.
   if (issuedAt > nowMs + 5 * 60 * 1000 || exp - issuedAt > 24 * 3600 * 1000) return fail('invalid');
@@ -491,6 +817,7 @@ function verifyToken(token, now) {
     exp: exp,
     issuedAt: issuedAt,
     jti: payload.jti,
+    paint: paintLib.fromPayload(payload.c),
   };
 }
 
@@ -566,5 +893,5 @@ module.exports = {
 };
 
   };
-  window.TankGrant = { cfg: __req('core/config.js'), grant: __req('core/export_grant.js') };
+  window.TankGrant = { cfg: __req('core/config.js'), paint: __req('core/paint.js'), grant: __req('core/export_grant.js') };
 })();

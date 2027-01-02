@@ -77,6 +77,7 @@
     token: token,
     params: res.params,
     turret: res.turret,
+    paint: res.paint,
     exp: res.exp,
     issuedAt: res.issuedAt,
     jti: res.jti
