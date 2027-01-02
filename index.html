@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>坦克工坊 · 模型导出</title>
+  <style>
+    :root {
+      --bg: #070a11;
+      --panel: rgba(13, 19, 30, 0.9);
+      --line: rgba(126, 160, 214, 0.24);
+      --text: #e6eefc;
+      --muted: #8da3c4;
+      --dim: #6b7f9d;
+      --blue: #4f8dff;
+      --blue2: #3468d6;
+      --amber: #ffc46b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 90% 55% at 50% 8%, rgba(54, 82, 130, 0.42) 0%, rgba(18, 28, 48, 0.15) 55%, rgba(7, 10, 17, 0) 78%),
+        linear-gradient(180deg, #0b111c 0%, #070a11 52%, #05080d 100%);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+    }
+    .hidden { display: none !important; }
+    .wrap {
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 16px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    }
+    /* header */
+    .top {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 2px 2px 12px;
+    }
+    .brand-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #6fb6ff;
+      box-shadow: 0 0 12px rgba(111, 182, 255, 0.75);
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 18px; font-weight: 650; letter-spacing: 0.5px; color: #f2f7ff;
+    }
+    .brand-sub {
+      font-size: 11px; color: var(--dim); margin-left: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .top-badge {
+      margin-left: auto;
+      font-size: 10px; color: #b9d2fa;
+      border: 1px solid var(--line);
+      background: rgba(18, 28, 44, 0.72);
+      padding: 4px 8px; border-radius: 999px;
+      white-space: nowrap;
+    }
+    /* cards */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 22px 18px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+    }
+    .loading-card {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 300px; text-align: center;
+    }
+    .spinner {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid rgba(126, 160, 214, 0.22);
+      border-top-color: #6fa8ff;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
+    .error-card { text-align: center; padding: 30px 20px 26px; }
+    .err-icon {
+      width: 48px; height: 48px; line-height: 48px; margin: 0 auto 12px;
+      border-radius: 50%;
+      background: rgba(255, 176, 77, 0.12);
+      border: 1px solid rgba(255, 176, 77, 0.45);
+      color: var(--amber);
+      font-size: 22px; font-weight: 700;
+    }
+    .error-card h2 { margin: 0; font-size: 18px; font-weight: 600; color: #f4f8ff; }
+    .error-card p {
+      margin: 9px auto 0; max-width: 420px;
+      font-size: 12.5px; line-height: 1.7; color: var(--muted);
+    }
+    .error-steps {
+      margin: 16px auto 0; max-width: 430px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(7, 12, 20, 0.7);
+      border: 1px solid rgba(120, 152, 200, 0.16);
+      font-size: 11.5px; line-height: 1.65; color: #9fb5d6;
+      text-align: left;
+    }
+    .error-steps b { color: #d5e4fa; font-weight: 600; }
+    .reload-btn {
+      margin-top: 16px;
+      padding: 10px 22px;
+      border-radius: 11px;
+      border: 1px solid rgba(140, 182, 255, 0.45);
+      background: rgba(52, 104, 214, 0.85);
+      color: #fff; font-size: 13px;
+    }
+    /* viewer */
+    .viewer {
+      position: relative;
+      width: 100%;
+      height: min(48vh, 440px);
+      min-height: 260px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(126, 160, 214, 0.26);
+      background-color: #0a101a;
+      background-image:
+        radial-gradient(ellipse 72% 50% at 50% 44%, rgba(66, 98, 150, 0.42) 0%, rgba(30, 46, 76, 0.2) 48%, rgba(7, 10, 17, 0) 76%),
+        linear-gradient(180deg, #111a2b 0%, #0a101a 55%, #06090f 100%);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+    }
+    #gl {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    #gl:active { cursor: grabbing; }
+    .viewer-hint {
+      position: absolute; left: 50%; bottom: 12px;
+      transform: translateX(-50%);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(120, 152, 200, 0.18);
+      background: rgba(10, 16, 26, 0.62);
+      color: #8da4c6;
+      font-size: 10.5px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 2;
+      transition: opacity 0.4s ease;
+    }
+    .viewer-hint.fade { opacity: 0; }
+    .viewer-badge {
+      position: absolute; left: 12px; top: 12px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(120, 152, 200, 0.24);
+      background: rgba(10, 16, 26, 0.72);
+      color: #c4d9fb;
+      font-size: 10.5px;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .preview-fallback {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+      text-align: center;
+      color: #9fb5d6;
+      font-size: 12.5px;
+      line-height: 1.6;
+      background: rgba(7, 10, 17, 0.55);
+      z-index: 3;
+    }
+    /* panel */
+    .panel {
+      margin-top: 14px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 16px 16px 14px;
+      box-shadow: 0 15px 40px rgba(0, 0, 0, 0.24);
+    }
+    .title-row {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .title-row h2 {
+      margin: 0; font-size: 18px; font-weight: 650; color: #f2f7ff;
+      letter-spacing: 0.2px;
+    }
+    .chip {
+      margin-left: auto;
+      flex-shrink: 0;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(140, 182, 255, 0.28);
+      background: rgba(38, 62, 104, 0.48);
+      color: #cfe1ff;
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+    .spec {
+      margin: 6px 0 0;
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .stat-grid {
+      display: flex;
+      margin-top: 13px;
+      border-radius: 13px;
+      border: 1px solid rgba(120, 152, 200, 0.16);
+      background: rgba(7, 12, 20, 0.56);
+      overflow: hidden;
+    }
+    .stat-grid > div {
+      flex: 1;
+      padding: 10px 6px;
+      text-align: center;
+      border-right: 1px solid rgba(120, 152, 200, 0.13);
+      min-width: 0;
+    }
+    .stat-grid > div:last-child { border-right: 0; }
+    .stat-grid b {
+      display: block;
+      font-size: 14px;
+      font-weight: 650;
+      color: #e9f2ff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stat-grid span {
+      display: block;
+      margin-top: 3px;
+      font-size: 10px;
+      color: var(--dim);
+      white-space: nowrap;
+    }
+    .primary-btn {
+      width: 100%;
+      margin-top: 14px;
+      min-height: 50px;
+      border: 0;
+      border-radius: 14px;
+      color: #fff;
+      font-size: 15.5px;
+      font-weight: 650;
+      letter-spacing: 0.5px;
+      background-color: var(--blue2);
+      background-image: linear-gradient(135deg, #5b96ff 0%, #3a70e0 48%, #2c5bc7 100%);
+      box-shadow: 0 10px 26px rgba(47, 95, 196, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+      touch-action: manipulation;
+    }
+    .primary-btn:active { transform: translateY(1px) scale(0.995); }
+    .primary-btn:disabled {
+      cursor: default;
+      opacity: 0.58;
+      transform: none;
+      box-shadow: none;
+    }
+    .status {
+      margin: 10px 2px 0;
+      min-height: 18px;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: #9fb5d6;
+    }
+    .status.ok { color: #9fe0b8; }
+    .status.warn { color: #ffcf8d; }
+    .status.err { color: #ff9a90; }
+    .tiny {
+      margin: 7px 2px 0;
+      font-size: 10.5px;
+      line-height: 1.6;
+      color: var(--dim);
+    }
+    @media (min-width: 700px) {
+      .wrap { padding-top: 24px; }
+      .viewer { height: 460px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <span class="brand-dot"></span>
+      <span class="brand">坦克工坊</span>
+      <span class="brand-sub">纯代码硬边 · 参数化</span>
+      <span class="top-badge">GLB 导出</span>
+    </header>
+
+    <section id="loadingCard" class="card loading-card">
+      <div class="spinner"></div>
+      <p id="loadingText" class="loading-text">正在校验导出授权…</p>
+    </section>
+
+    <section id="errorCard" class="card error-card hidden">
+      <div class="err-icon">!</div>
+      <h2 id="errTitle">链接无效</h2>
+      <p id="errDesc"></p>
+      <div class="error-steps">
+        打开抖音小程序 <b>「坦克工坊」</b>，调整好坦克后点击底部 <b>「导出 GLB」</b>，按提示获取新的导出链接。<br>
+        导出链接 <b>10 分钟内有效</b>，每个链接 <b>仅可下载 1 次</b>。
+      </div>
+      <button id="errReload" class="reload-btn hidden" type="button" onclick="location.reload()">重新加载</button>
+    </section>
+
+    <section id="stage" class="hidden">
+      <div class="viewer" id="viewer">
+        <canvas id="gl"></canvas>
+        <div class="viewer-badge">3D 预览</div>
+        <div class="viewer-hint" id="viewerHint">单指拖动旋转 · 双指缩放</div>
+        <div id="previewFallback" class="preview-fallback hidden">当前浏览器无法预览 3D，仍可直接下载 GLB 文件。</div>
+      </div>
+      <div class="panel">
+        <div class="title-row">
+          <h2 id="modelName">坦克模型</h2>
+          <span class="chip" id="turretChip">楔形炮塔</span>
+        </div>
+        <p class="spec" id="modelSpec">—</p>
+        <div class="stat-grid">
+          <div><b id="stTris">—</b><span>三角面</span></div>
+          <div><b id="stParts">—</b><span>硬边零件</span></div>
+          <div><b id="stSize">—</b><span>尺寸 (m)</span></div>
+        </div>
+        <button id="btnDownload" class="primary-btn" type="button">下载 GLB</button>
+        <p id="status" class="status">链接 10 分钟内有效 · 仅可下载 1 次 · 在浏览器本地生成，不上传服务器</p>
+        <p class="tiny">导出的 .glb 文件可在 Blender、Unity、Unreal Engine、three.js 等工具中直接导入。</p>
+      </div>
+    </section>
+  </div>
+
+  <noscript>请启用 JavaScript 后使用本页面。</noscript>
+  <script src="./grant.js"></script>
+  <script src="./boot.js"></script>
+</body>
+</html>
